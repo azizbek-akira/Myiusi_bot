@@ -163,7 +163,6 @@ bot.setMyCommands([
   { command: 'kurs', description: '💱 Markaziy bank valyuta kurslari' },
   { command: 'profile', description: '👤 Shaxsiy profilni sozlash' },
   { command: 'clear', description: '🧹 Suhbat tarixini tozalash' },
-  { command: 'myid', description: '🆔 Mening Telegram ID raqamim' },
   { command: 'help', description: "ℹ️ Yordam va qo'llanma" }
 ]).catch((err) => console.warn("Menu sozlashda ogohlantirish:", err.message));
 
@@ -757,21 +756,6 @@ function handleProfileCommand(msg, argText) {
   userProfiles.set(userId, text);
   bot.sendMessage(chatId, `✅ Profilingiz saqlandi!\nEndi barcha javoblarni shunga moslashtirib beraman.`, { parse_mode: 'HTML' });
 }
-
-// /myid — Har doim ishlaydi
-bot.onText(/^\/myid(?:@\w+)?$/, (msg) => {
-  const userId = msg.from?.id;
-  const status = ALLOWED_IDS.size > 0
-    ? (isAuthorized(userId) ? "✅ Sizga ruxsat berilgan" : "⛔ Ruxsat berilmagan")
-    : "🔓 Himoya yoqilmagan (istagan odam ishlata oladi)";
-
-  bot.sendMessage(
-    msg.chat.id,
-    `🆔 <b>Sizning Telegram ID:</b> <code>${userId}</code>\n🔐 <b>Himoya holati:</b> ${status}\n\n` +
-    `<i>Botni faqat o'zingizga yopish uchun Render (yoki .env) da <code>ALLOWED_USER_IDS=${userId}</code> qilib saqlang.</i>`,
-    { parse_mode: 'HTML' }
-  );
-});
 
 // Buyruqlar
 bot.onText(/^\/(start|help)(?:@\w+)?$/, (msg) => {
