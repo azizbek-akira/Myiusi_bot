@@ -55,6 +55,12 @@ const MODELS = [
   'gemini-3.8-flash'
 ];
 
+const TTS_MODELS = [
+  'gemini-3.8-flash-tts',
+  'gemini-3.8-flash-lite-tts',
+  'gemini-2.5-flash-preview-tts'
+];
+
 const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB limit
 
 const BASE_RULES =
@@ -84,30 +90,12 @@ const MODES = {
   }
 };
 
-// O'zbekiston shaharlari koordinatalari (Open-Meteo uchun aniq baza)
-const UZ_CITIES = {
-  toshkent: { name: "Toshkent", lat: 41.2995, lon: 69.2401 },
-  samarqand: { name: "Samarqand", lat: 39.6542, lon: 66.9597 },
-  buxoro: { name: "Buxoro", lat: 39.7747, lon: 64.4286 },
-  andijon: { name: "Andijon", lat: 40.7821, lon: 72.3442 },
-  fargona: { name: "Farg'ona", lat: 40.3842, lon: 71.7843 },
-  namangan: { name: "Namangan", lat: 40.9983, lon: 71.6726 },
-  urganch: { name: "Urganch", lat: 41.5500, lon: 60.6333 },
-  xorazm: { name: "Xorazm (Urganch)", lat: 41.5500, lon: 60.6333 },
-  qarshi: { name: "Qarshi", lat: 38.8606, lon: 65.7891 },
-  termiz: { name: "Termiz", lat: 37.2242, lon: 67.2783 },
-  navoiy: { name: "Navoiy", lat: 40.0844, lon: 65.3792 },
-  jizzax: { name: "Jizzax", lat: 40.1158, lon: 67.8422 },
-  guliston: { name: "Guliston", lat: 40.4897, lon: 68.7842 },
-  nukus: { name: "Nukus", lat: 42.4531, lon: 59.6103 },
-  qoqon: { name: "Qo'qon", lat: 40.5286, lon: 70.9425 }
-};
-
 // Xotira saqlagichlar
 const chatHistories = new Map();
 const chatModes = new Map();
 const userProfiles = new Map();
-const sentRawMessages = new Map(); // messageId -> asl Markdown matn (fayl eksporti uchun)
+const sentRawMessages = new Map();
+const activeReminders = new Map();
 
 function rememberSentMessage(messageId, rawText) {
   if (!messageId || !rawText) return;
@@ -168,8 +156,11 @@ console.log("======================================");
 // Telegram chap tomondagi Menu tugmasini sozlash
 bot.setMyCommands([
   { command: 'mode', description: "🎭 Rejimni tanlash (O'qituvchi, Dasturchi...)" },
+  { command: 'test', description: '📝 Interaktiv test / viktorina (/test Fizika)' },
+  { command: 'eslat', description: '⏰ Eslatma qo‘yish (/eslat 15m Dars)' },
+  { command: 'wiki', description: '📖 Wikipedia qidiruv (/wiki Amir Temur)' },
+  { command: 'qr', description: '📱 QR-kod yaratish (/qr https://t.me)' },
   { command: 'kurs', description: '💱 Markaziy bank valyuta kurslari' },
-  { command: 'obhavo', description: '🌤 Ob-havo maʼlumoti (/obhavo Samarqand)' },
   { command: 'profile', description: '👤 Shaxsiy profilni sozlash' },
   { command: 'clear', description: '🧹 Suhbat tarixini tozalash' },
   { command: 'myid', description: '🆔 Mening Telegram ID raqamim' },
@@ -180,7 +171,7 @@ bot.setMyCommands([
 const MAIN_KEYBOARD = {
   keyboard: [
     ['🎭 Rejim tanlash', '🧹 Yangi suhbat'],
-    ['💱 Valyuta kursi', '🌤 Ob-havo'],
+    ['📝 Test (Viktorina)', '💱 Valyuta kursi'],
     ['👤 Profil', 'ℹ️ Yordam']
   ],
   resize_keyboard: true
@@ -198,8 +189,9 @@ const QUICK_ACTION_MARKUP = {
       { text: '🇷🇺 Ruschaga', callback_data: 'quick:ru' }
     ],
     [
+      { text: '🔊 Ovozda eshitish', callback_data: 'quick:tts' },
       { text: '📥 Word (.doc)', callback_data: 'quick:export_doc' },
-      { text: '📄 Matn (.txt)', callback_data: 'quick:export_txt' }
+      { text: '📄 .txt', callback_data: 'quick:export_txt' }
     ]
   ]
 };
@@ -278,6 +270,69 @@ ${bodyHtml}
 </html>`;
 }
 
+// TTS uchun oddiy toza matn tayyorlash
+function cleanTextForSpeech(text) {
+  return cleanLatexToUnicode(text)
+    .replace(/```[\s\S]*?```/g, ' kod bloki. ')
+    .replace(/[*_`#>~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+// Raw PCM kelib qolsa WAV sarlavha qo'shish (ehtiyot chorasi)
+function wrapPcmAsWav(pcmBuffer, sampleRate = 24000) {
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmBuffer.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmBuffer.length, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function synthesizeSpeech(text) {
+  const speechText = cleanTextForSpeech(text);
+  if (!speechText) throw new Error("Ovozga aylantirish uchun matn topilmadi.");
+
+  let lastError = null;
+  for (const modelName of TTS_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: `Read the following text aloud naturally and clearly:\n\n${speechText}` }] }],
+          generationConfig: { responseModalities: ['AUDIO'] }
+        })
+      });
+      const data = await res.json();
+      const audioPart = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (res.ok && audioPart) {
+        let buf = Buffer.from(audioPart.inlineData.data, 'base64');
+        const mime = (audioPart.inlineData.mimeType || '').toLowerCase();
+        if (!mime.includes('wav') && buf.slice(0, 4).toString('ascii') !== 'RIFF') {
+          buf = wrapPcmAsWav(buf);
+        }
+        return { buffer: buf, modelName };
+      }
+      lastError = data.error?.message || `HTTP ${res.status}`;
+    } catch (err) {
+      lastError = err.message;
+    }
+  }
+  throw new Error(lastError || "Ovoz yaratib bo'lmadi.");
+}
+
 async function sendFormattedMessage(chatId, text, replyToId = null, withActions = true) {
   const chunks = [];
   for (let i = 0; i < text.length; i += 3800) {
@@ -313,7 +368,7 @@ async function downloadTelegramFile(fileId) {
   return Buffer.from(arrayBuf);
 }
 
-async function askGemini(contents, systemPrompt) {
+async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
   let lastError = null;
 
   for (const modelName of MODELS) {
@@ -327,7 +382,8 @@ async function askGemini(contents, systemPrompt) {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           generationConfig: {
             temperature: 0.6,
-            maxOutputTokens: 2048
+            maxOutputTokens: 2048,
+            ...extraGenConfig
           }
         })
       });
@@ -378,7 +434,7 @@ function sendWelcome(msg) {
   const groupTag = botInfo.username ? `@${botInfo.username}` : 'botni';
 
   const welcomeText =
-`<b>Salom, ${firstName}! 👋</b>
+`<b>Salom, ${escapeHtml(firstName)}! 👋</b>
 
 Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 
@@ -387,11 +443,14 @@ Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 • 🖼 <b>Rasm tahlili:</b> rasm yuboring — o'qib, masalani yechib beraman
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
 • 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman
-• 📥 <b>Eksport:</b> javoblarni <b>Word (.doc)</b> yoki <b>.txt</b> fayl qilib yuklab olasiz
-• 🎭 <b>Rejimlar (/mode):</b> O'qituvchi, Dasturchi, Tarjimon rollari
-• 👤 <b>Profil (/profile):</b> o'zingiz haqingizda yozib qo'ysangiz, moslashib javob beraman
+• 🔊 <b>Ovozli javob & Eksport:</b> javoblarni ovozda eshitish, <b>Word (.doc)</b> yoki <b>.txt</b> yuklash
+• 📝 <b>/test [mavzu]</b> — Interaktiv Telegram viktorina (Quiz)
+• ⏰ <b>/eslat [vaqt] [matn]</b> — Aqlli eslatmalar (masalan: <code>/eslat 15m Dars</code>)
+• 📖 <b>/wiki [mavzu]</b> — Wikipedia’dan tezkor ma’lumot
+• 📱 <b>/qr [matn]</b> — QR-kod yasash
 • 💱 <b>/kurs</b> — Markaziy bank valyuta kurslari
-• 🌤 <b>/obhavo [shahar]</b> — Jonli ob-havo ma'lumoti
+• 🎭 <b>/mode</b> — O'qituvchi, Dasturchi, Tarjimon rollari
+• 👤 <b>/profile</b> — Shaxsiy profil
 • 👥 <b>Guruhlarda:</b> ${groupTag} deb belgilang yoki xabarimga Reply qiling
 
 <b>Hozirgi rejim:</b> ${currentMode}`;
@@ -445,78 +504,230 @@ async function handleCurrencyCommand(chatId, replyToId = null) {
   }
 }
 
-// Ob-havo ma'lumoti (Open-Meteo)
-function getWeatherDescription(code) {
-  const map = {
-    0: "☀️ Ochiq osmon",
-    1: "🌤 Asosan ochiq",
-    2: "⛅️ Qisman bulutli",
-    3: "☁️ Bulutli",
-    45: "🌫 Tuman",
-    48: "🌫 Qirovli tuman",
-    51: "🌦 Yengil mayda yomg'ir",
-    53: "🌦 Mayda yomg'ir",
-    55: "🌧 Kuchli mayda yomg'ir",
-    61: "🌦 Yengil yomg'ir",
-    63: "🌧 Yomg'ir",
-    65: "⛈ Kuchli yomg'ir",
-    71: "🌨 Yengil qor",
-    73: "❄️ Qor",
-    75: "❄️ Kuchli qor",
-    80: "🌦 Qisqa muddatli yomg'ir",
-    81: "🌧 Jala yomg'ir",
-    82: "⛈ Kuchli jala",
-    95: "⛈ Momaqaldiroq"
-  };
-  return map[code] || "🌡 O'zgaruvchan ob-havo";
-}
+// Interaktiv Test / Viktorina (/test [mavzu])
+async function handleTestCommand(msg, topicArg) {
+  const chatId = msg.chat.id;
+  const topic = (topicArg || '').trim();
 
-async function handleWeatherCommand(chatId, rawCity, replyToId = null) {
+  if (!topic) {
+    return bot.sendMessage(
+      chatId,
+      "📝 <b>Interaktiv Test (Viktorina)</b>\n\nMavzuni yozing, sizga 3 ta savoldan iborat test tuzib beraman.\n<b>Misollar:</b>\n<code>/test Fizika</code>\n<code>/test Ingliz tili A2</code>\n<code>/test O'zbekiston tarixi</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
   bot.sendChatAction(chatId, 'typing');
-  const queryCity = (rawCity || 'Toshkent').trim();
-  const normalized = queryCity.toLowerCase().replace(/['‘’`]/g, '');
+  const prompt =
+    `"${topic}" mavzusi bo'yicha 3 ta sifatli test savoli tuzib ber. ` +
+    `Faqat va faqat toza JSON massiv qaytar (boshqa matn yozma). ` +
+    `Format: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
+    `Qoidalar: question 200 belgidan oshmasin, options ro'yxatida aniq 4 ta variant bo'lsin (har biri 85 belgidan oshmasin), ` +
+    `correct_option_id 0 dan 3 gacha butun son bo'lsin, explanation 160 belgidan oshmasin (LaTeX ishlatma).`;
 
   try {
-    let location = UZ_CITIES[normalized];
+    const { reply } = await askGemini(
+      [{ role: 'user', parts: [{ text: prompt }] }],
+      "Siz o'zbek tilida aniq test tuzuvchi mutaxassissiz. Faqat toza JSON array qaytaring.",
+      { responseMimeType: 'application/json', temperature: 0.5 }
+    );
 
-    if (!location) {
-      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryCity)}&count=1`;
-      const geoRes = await fetch(geoUrl);
-      const geoData = await geoRes.json();
-      const hit = geoData.results?.[0];
-      if (!hit) {
-        return bot.sendMessage(chatId, `⚠️ "${queryCity}" shahri topilmadi. Masalan: <code>/obhavo Samarqand</code>`, { parse_mode: 'HTML' });
-      }
-      location = {
-        name: `${hit.name}${hit.country ? ', ' + hit.country : ''}`,
-        lat: hit.latitude,
-        lon: hit.longitude
-      };
+    const jsonMatch = reply.match(/\[[\s\S]*\]/);
+    const questions = JSON.parse(jsonMatch ? jsonMatch[0] : reply);
+    if (!Array.isArray(questions) || questions.length === 0) {
+      throw new Error("Test savollari shakllanmadi.");
     }
 
-    const wUrl = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`;
-    const wRes = await fetch(wUrl);
-    const wData = await wRes.json();
-    const cur = wData.current;
-    const minT = wData.daily?.temperature_2m_min?.[0];
-    const maxT = wData.daily?.temperature_2m_max?.[0];
+    await bot.sendMessage(chatId, `📝 <b>${escapeHtml(topic)}</b> mavzusida test boshlandi:`, { parse_mode: 'HTML' });
 
-    const text =
-`🌤 <b>${location.name} ob-havosi</b>
+    for (const q of questions.slice(0, 3)) {
+      const questionText = cleanLatexToUnicode(String(q.question || '')).slice(0, 250);
+      const options = Array.isArray(q.options)
+        ? q.options.slice(0, 4).map((o) => cleanLatexToUnicode(String(o)).slice(0, 95))
+        : [];
+      const correctId = Number.isInteger(q.correct_option_id) && q.correct_option_id >= 0 && q.correct_option_id < options.length
+        ? q.correct_option_id
+        : 0;
+      const explanation = q.explanation ? cleanLatexToUnicode(String(q.explanation)).slice(0, 190) : '';
 
-• Holat: ${getWeatherDescription(cur.weather_code)}
-• Hozirgi harorat: <b>${cur.temperature_2m}°C</b>
-• Bugungi diapazon: ${minT}°C ... ${maxT}°C
-• Namlik: ${cur.relative_humidity_2m}%
-• Shamol tezligi: ${cur.wind_speed_10m} km/soat
+      if (!questionText || options.length < 2) continue;
 
-<i>Boshqa shahar uchun:</i> <code>/obhavo Buxoro</code>`;
+      const pollOpts = {
+        type: 'quiz',
+        correct_option_id: correctId
+      };
+      if (explanation) pollOpts.explanation = explanation;
+      if (msg.chat.type === 'private') pollOpts.is_anonymous = false;
 
-    const opts = { parse_mode: 'HTML' };
-    if (replyToId) opts.reply_to_message_id = replyToId;
-    await bot.sendMessage(chatId, text, opts);
+      await bot.sendPoll(chatId, questionText, options, pollOpts);
+    }
   } catch (err) {
-    bot.sendMessage(chatId, "⚠️ Ob-havo ma'lumotini olishda xatolik: " + err.message);
+    console.error("Test tuzish xatosi:", err.message);
+    bot.sendMessage(chatId, "⚠️ Test tuzishda xatolik yuz berdi. Boshqa mavzu bilan qayta urinib ko'ring.");
+  }
+}
+
+// Aqlli eslatma (/eslat <vaqt> <matn>)
+function handleReminderCommand(msg, argText) {
+  const chatId = msg.chat.id;
+  const input = (argText || '').trim();
+
+  if (!input) {
+    const list = activeReminders.get(chatId) || [];
+    const activeText = list.length > 0
+      ? `\n\n<b>Faol eslatmalaringiz (${list.length} ta):</b>\n` + list.map((r, i) => `${i + 1}. ${escapeHtml(r.text)} (${r.fireAt})`).join('\n')
+      : '';
+
+    return bot.sendMessage(
+      chatId,
+      `⏰ <b>Aqlli eslatma</b>\n\n<b>Ishlatish tartibi:</b>\n<code>/eslat 10s Choyni o'chirish</code> (soniya)\n<code>/eslat 30m Kitob o'qish</code> (daqiqa)\n<code>/eslat 2h Ingliz tili darsi</code> (soat)${activeText}`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const m = input.match(/^(\d+)\s*(s|sek|soniya|m|min|minut|d|daq|daqiqa|h|soat)\s+([\s\S]+)$/i);
+  if (!m) {
+    return bot.sendMessage(
+      chatId,
+      "⚠️ Vaqt formati noto'g'ri.\nMisol: <code>/eslat 15m Dars qilish</code> (<code>s</code>=soniya, <code>m</code>=daqiqa, <code>h</code>=soat)",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const amount = parseInt(m[1], 10);
+  const unit = m[2].toLowerCase();
+  const reminderText = m[3].trim();
+
+  let multiplierMs = 60 * 1000;
+  let unitLabel = 'daqiqa';
+  if (unit.startsWith('s') && !unit.startsWith('soat')) {
+    multiplierMs = 1000;
+    unitLabel = 'soniya';
+  } else if (unit === 'h' || unit === 'soat') {
+    multiplierMs = 3600 * 1000;
+    unitLabel = 'soat';
+  }
+
+  const delayMs = amount * multiplierMs;
+  if (amount <= 0 || delayMs > 24 * 3600 * 1000) {
+    return bot.sendMessage(chatId, "⚠️ Vaqt 1 soniyadan 24 soatgacha bo'lishi kerak.");
+  }
+
+  const fireDate = new Date(Date.now() + delayMs);
+  const fireAt = fireDate.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+
+  const item = { text: reminderText, fireAt };
+  const list = activeReminders.get(chatId) || [];
+  list.push(item);
+  activeReminders.set(chatId, list);
+
+  setTimeout(() => {
+    const curList = activeReminders.get(chatId) || [];
+    const idx = curList.indexOf(item);
+    if (idx !== -1) curList.splice(idx, 1);
+
+    bot.sendMessage(chatId, `⏰ <b>ESLATMA!</b>\n\n🔔 ${escapeHtml(reminderText)}`, { parse_mode: 'HTML' }).catch(() => {});
+  }, delayMs);
+
+  bot.sendMessage(
+    chatId,
+    `✅ Eslatma belgilandi!\n⏳ <b>${amount} ${unitLabel}</b> dan keyin (~${fireAt}) xabar beraman:\n<i>"${escapeHtml(reminderText)}"</i>`,
+    { parse_mode: 'HTML' }
+  );
+}
+
+// Bepul Wikipedia qidiruvi (/wiki <mavzu>)
+async function fetchWikiSummary(lang, query) {
+  const headers = { 'User-Agent': 'GeminiTelegramBot/1.0' };
+  const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&utf8=1&srlimit=1`;
+  const searchRes = await fetch(searchUrl, { headers });
+  const searchData = await searchRes.json();
+  const title = searchData.query?.search?.[0]?.title;
+  if (!title) return null;
+
+  const sumUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
+  const sumRes = await fetch(sumUrl, { headers });
+  if (!sumRes.ok) return null;
+  const sumData = await sumRes.json();
+  if (!sumData.extract) return null;
+
+  return {
+    title: sumData.title || title,
+    extract: sumData.extract,
+    url: sumData.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`,
+    lang
+  };
+}
+
+async function handleWikiCommand(msg, queryArg) {
+  const chatId = msg.chat.id;
+  const query = (queryArg || '').trim();
+  const replyToId = isGroupChat(msg) ? msg.message_id : null;
+
+  if (!query) {
+    return bot.sendMessage(
+      chatId,
+      "📖 <b>Wikipedia qidiruvi</b>\n\nMavzu nomini yozing.\nMisol: <code>/wiki Amir Temur</code> yoki <code>/wiki Kvant fizikasi</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  bot.sendChatAction(chatId, 'typing');
+  try {
+    let wiki = await fetchWikiSummary('uz', query);
+    if (!wiki) wiki = await fetchWikiSummary('en', query);
+
+    if (!wiki) {
+      return bot.sendMessage(chatId, `⚠️ "${escapeHtml(query)}" bo'yicha Wikipedia’da maqola topilmadi.`, { parse_mode: 'HTML' });
+    }
+
+    let summaryText = wiki.extract;
+    try {
+      const { reply } = await askGemini(
+        [{ role: 'user', parts: [{ text: `Quyidagi Wikipedia maqolasi parchasini o'zbek tilida qisqa, tushunarli va chiroyli xulosa qilib ber:\n\nSarlavha: ${wiki.title}\nMatn: ${wiki.extract}` }] }],
+        getSystemPrompt(chatId, msg.from?.id)
+      );
+      summaryText = reply;
+    } catch {
+      // Gemini band bo'lsa Wikipedia matnining o'zini chiqaramiz
+    }
+
+    const fullReply = `📖 **${wiki.title}**\n\n${summaryText}\n\n🔗 Manba: ${wiki.url}`;
+    await sendFormattedMessage(chatId, fullReply, replyToId);
+  } catch (err) {
+    bot.sendMessage(chatId, "⚠️ Wikipedia qidiruvida xatolik: " + err.message);
+  }
+}
+
+// QR-kod yaratish (/qr <matn>)
+async function handleQrCommand(msg, textArg) {
+  const chatId = msg.chat.id;
+  const text = (textArg || '').trim();
+
+  if (!text) {
+    return bot.sendMessage(
+      chatId,
+      "📱 <b>QR-kod yaratish</b>\n\nHavola yoki matn yozing.\nMisol: <code>/qr https://t.me</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  bot.sendChatAction(chatId, 'upload_photo');
+  try {
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=512x512&margin=2&data=${encodeURIComponent(text)}`;
+    const res = await fetch(qrUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const arrayBuf = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+
+    await bot.sendPhoto(
+      chatId,
+      buffer,
+      { caption: `📱 QR-kod tayyor:\n${text.slice(0, 200)}` },
+      { filename: 'qr-code.png', contentType: 'image/png' }
+    );
+  } catch (err) {
+    bot.sendMessage(chatId, "⚠️ QR-kod yaratishda xatolik: " + err.message);
   }
 }
 
@@ -547,7 +758,7 @@ function handleProfileCommand(msg, argText) {
   bot.sendMessage(chatId, `✅ Profilingiz saqlandi!\nEndi barcha javoblarni shunga moslashtirib beraman.`, { parse_mode: 'HTML' });
 }
 
-// /myid — Har doim ishlaydi (foydalanuvchi o'z ID sini ko'rishi uchun)
+// /myid — Har doim ishlaydi
 bot.onText(/^\/myid(?:@\w+)?$/, (msg) => {
   const userId = msg.from?.id;
   const status = ALLOWED_IDS.size > 0
@@ -562,43 +773,53 @@ bot.onText(/^\/myid(?:@\w+)?$/, (msg) => {
   );
 });
 
-// /start va /help
+// Buyruqlar
 bot.onText(/^\/(start|help)(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   sendWelcome(msg);
 });
 
-// /clear
 bot.onText(/^\/clear(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   clearUserHistory(msg);
 });
 
-// /mode
 bot.onText(/^\/mode(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   sendModeSelector(msg.chat.id);
 });
 
-// /kurs
 bot.onText(/^\/kurs(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   handleCurrencyCommand(msg.chat.id, isGroupChat(msg) ? msg.message_id : null);
 });
 
-// /obhavo [shahar]
-bot.onText(/^\/obhavo(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+bot.onText(/^\/test(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
-  handleWeatherCommand(msg.chat.id, match[1], isGroupChat(msg) ? msg.message_id : null);
+  handleTestCommand(msg, match[1]);
 });
 
-// /profile [matn]
+bot.onText(/^\/eslat(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleReminderCommand(msg, match[1]);
+});
+
+bot.onText(/^\/wiki(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleWikiCommand(msg, match[1]);
+});
+
+bot.onText(/^\/qr(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleQrCommand(msg, match[1]);
+});
+
 bot.onText(/^\/profile(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
   handleProfileCommand(msg, match[1]);
 });
 
-// Inline tugmalar (Rejim + Tezkor amallar + Fayl eksport)
+// Inline tugmalar (Rejim + Tezkor amallar + Ovoz + Fayl eksport)
 bot.on('callback_query', async (query) => {
   const data = query.data || '';
   const chatId = query.message.chat.id;
@@ -630,7 +851,33 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
-  // 2. Fayl qilib yuklash (Word .doc yoki Matn .txt)
+  // 2. Ovozda eshitish (TTS)
+  if (data === 'quick:tts') {
+    const rawContent = sentRawMessages.get(query.message.message_id) || query.message.text || '';
+    if (!rawContent) {
+      return bot.answerCallbackQuery(query.id, { text: "O'qish uchun matn topilmadi.", show_alert: true });
+    }
+
+    await bot.answerCallbackQuery(query.id, { text: "Ovoz tayyorlanmoqda..." });
+    bot.sendChatAction(chatId, 'record_voice');
+
+    try {
+      const { buffer, modelName } = await synthesizeSpeech(rawContent);
+      console.log(`[${chatId}] Ovozli javob yaratildi (${modelName})`);
+      await bot.sendAudio(
+        chatId,
+        buffer,
+        { caption: "🔊 Ovozli javob", title: "Gemini Ovoz" },
+        { filename: 'gemini-ovoz.wav', contentType: 'audio/wav' }
+      );
+    } catch (err) {
+      console.error("TTS xatosi:", err.message);
+      bot.sendMessage(chatId, "⚠️ Ovoz yaratishda xatolik: " + err.message);
+    }
+    return;
+  }
+
+  // 3. Fayl qilib yuklash (Word .doc yoki Matn .txt)
   if (data === 'quick:export_doc' || data === 'quick:export_txt') {
     const rawContent = sentRawMessages.get(query.message.message_id) || query.message.text || '';
 
@@ -668,7 +915,7 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
-  // 3. Javob ostidagi AI tezkor amallar (Qisqartir / Batafsil / Tarjima)
+  // 4. Javob ostidagi AI tezkor amallar (Qisqartir / Batafsil / Tarjima)
   if (data.startsWith('quick:')) {
     const action = data.split(':')[1];
     const promptText = QUICK_PROMPTS[action];
@@ -735,13 +982,13 @@ bot.on('message', async (msg) => {
       if (!checkAuthOrReject(msg)) return;
       return clearUserHistory(msg);
     }
+    if (msg.text === '📝 Test (Viktorina)') {
+      if (!checkAuthOrReject(msg)) return;
+      return handleTestCommand(msg, '');
+    }
     if (msg.text === '💱 Valyuta kursi') {
       if (!checkAuthOrReject(msg)) return;
       return handleCurrencyCommand(chatId);
-    }
-    if (msg.text === '🌤 Ob-havo') {
-      if (!checkAuthOrReject(msg)) return;
-      return handleWeatherCommand(chatId, 'Toshkent');
     }
     if (msg.text === '👤 Profil') {
       if (!checkAuthOrReject(msg)) return;
