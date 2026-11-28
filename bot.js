@@ -1088,19 +1088,31 @@ function getFreeUntilLabel(room, dayName, currentSlot) {
   return ' (oxirigacha)';
 }
 
-function formatRoomsText(dayName, slot, floorFilter = null, viewMode = 'free') {
-  const { hhmm } = getTashkentTimeInfo();
+const FLOOR_INFO = {
+  1: 'Dars xonalari va Rektorat',
+  2: 'Dars xonalari va Atrium',
+  3: 'Faqat dars xonalari',
+  4: 'Faqat dars xonalari',
+  5: 'Faqat dars xonalari'
+};
+
+function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free') {
+  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
+  const slot = TIME_SLOTS[safeSlotIdx];
+  const paraIndex = safeSlotIdx + 1;
+  const { weekday: todayWeekday, hhmm } = getTashkentTimeInfo();
   const dayUz = DAY_LABELS_UZ[dayName] || dayName;
-  const { status } = getActiveOrNextSlot(hhmm);
-  const paraIndex = TIME_SLOTS.indexOf(slot) + 1;
 
   if (!WEEKDAYS.includes(dayName)) {
     return `🚪 <b>Xonalar holati</b>\n\nBugun (${dayUz}) darslar yo'q (dam olish kuni).\n\n<i>⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
   }
 
+  const { slot: currentSlot, status } = getActiveOrNextSlot(hhmm);
+  const isViewingNow = (dayName === todayWeekday && slot === currentSlot && status === 'now');
+  const nowBadge = isViewingNow ? ' 🟢 <i>(hozir dars ketmoqda)</i>' : '';
+
   const busy = getBusyRoomsMap(dayName, slot);
-  const floorTitle = floorFilter ? `${floorFilter}-qavat` : 'Barcha qavatlar';
-  const statusHint = status === 'now' ? '🟢 Dars vaqti' : (status === 'next' ? '⏳ Keyingi para' : '🌙 Darslardan keyin');
+  const floorTitle = floorFilter ? `${floorFilter}-qavat (${FLOOR_INFO[floorFilter] || 'Dars xonalari'})` : 'Barcha qavatlar (1–5)';
 
   if (viewMode === 'busy') {
     const busyRooms = ALL_ROOMS.filter((r) => {
@@ -1109,9 +1121,9 @@ function formatRoomsText(dayName, slot, floorFilter = null, viewMode = 'free') {
       return true;
     });
 
-    let text = `🔴 <b>Band xonalar (${floorTitle})</b>\n📆 <b>${dayUz}</b> | ⏰ ${paraIndex}-para (<b>${slot}</b>)\n🕒 Hozir: ${hhmm} (${statusHint})\n\n`;
+    let text = `🔴 <b>Band xonalar — ${floorTitle}</b>\n📆 <b>${dayUz}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
     if (busyRooms.length === 0) {
-      text += `✅ Bu vaqtda <b>${floorTitle}</b> da band xona yo'q.\n`;
+      text += `✅ Bu vaqtda <b>${floorTitle}</b> bo'yicha band xona yo'q.\n`;
     } else {
       for (const r of busyRooms) {
         const info = busy.get(r);
@@ -1128,7 +1140,7 @@ function formatRoomsText(dayName, slot, floorFilter = null, viewMode = 'free') {
     return true;
   });
 
-  let text = `🟢 <b>Bo'sh xonalar (${floorTitle})</b>\n📆 <b>${dayUz}</b> | ⏰ ${paraIndex}-para (<b>${slot}</b>)\n🕒 Hozir: ${hhmm} (${statusHint})\n\n`;
+  let text = `🟢 <b>Bo'sh xonalar — ${floorTitle}</b>\n📆 <b>${dayUz}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
 
   if (freeRooms.length === 0) {
     text += `😔 Bu vaqtda <b>${floorTitle}</b> bo'yicha bo'sh xona topilmadi.\n`;
@@ -1141,29 +1153,33 @@ function formatRoomsText(dayName, slot, floorFilter = null, viewMode = 'free') {
       byFloor[fl].push(`<code>${r}</code>${until}`);
     }
     for (const fl of Object.keys(byFloor).sort()) {
-      text += `🏢 <b>${fl}-qavat:</b> ${byFloor[fl].join(', ')}\n`;
+      const flNum = Number(fl);
+      const desc = FLOOR_INFO[flNum] ? ` <i>(${FLOOR_INFO[flNum]})</i>` : '';
+      text += `🏢 <b>${fl}-qavat</b>${desc}:\n   ${byFloor[fl].join(', ')}\n`;
     }
   }
 
-  text += `\n<i>💡 Xona jadvalini ko'rish: <code>/xona 210</code>\n⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
+  text += `\n🍽 <b>-1-qavat:</b> Oshxona\n💡 <i>Xona jadvalini ko'rish:</i> <code>/xona 210</code>\n⚠️ <i>Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
   return text;
 }
 
-function buildRoomKeyboard(dayName, slot, floorFilter = null, viewMode = 'free') {
+function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'free') {
   const flVal = floorFilter || 0;
+  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
+
   const dayBtns = WEEKDAYS.map((d) => ({
     text: (d === dayName ? '• ' : '') + DAY_SHORT_UZ[d],
-    callback_data: `rm:${d}:${slot}:${flVal}:${viewMode}`
+    callback_data: `rm:${d}:${safeSlotIdx}:${flVal}:${viewMode}`
   }));
 
   const slotBtns = TIME_SLOTS.map((s, idx) => ({
-    text: (s === slot ? '• ' : '') + `${idx + 1}) ${s.split('-')[0]}`,
-    callback_data: `rm:${dayName}:${s}:${flVal}:${viewMode}`
+    text: (idx === safeSlotIdx ? '• ' : '') + `${idx + 1}) ${s.split('-')[0]}`,
+    callback_data: `rm:${dayName}:${idx}:${flVal}:${viewMode}`
   }));
 
   const floorBtns = [1, 2, 3, 4, 5].map((fl) => ({
     text: (floorFilter === fl ? '• ' : '') + `${fl}-qv`,
-    callback_data: `rm:${dayName}:${slot}:${fl}:${viewMode}`
+    callback_data: `rm:${dayName}:${safeSlotIdx}:${fl}:${viewMode}`
   }));
 
   const nextMode = viewMode === 'free' ? 'busy' : 'free';
@@ -1175,8 +1191,8 @@ function buildRoomKeyboard(dayName, slot, floorFilter = null, viewMode = 'free')
       slotBtns,
       floorBtns,
       [
-        { text: (flVal === 0 ? '• ' : '') + '🌐 Barcha qavatlar', callback_data: `rm:${dayName}:${slot}:0:${viewMode}` },
-        { text: modeBtnText, callback_data: `rm:${dayName}:${slot}:${flVal}:${nextMode}` }
+        { text: (flVal === 0 ? '• ' : '') + '🌐 Barcha qavatlar', callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}` },
+        { text: modeBtnText, callback_data: `rm:${dayName}:${safeSlotIdx}:${flVal}:${nextMode}` }
       ]
     ]
   };
@@ -1225,14 +1241,15 @@ function handleRoomCommand(msg, argText = '') {
   const { weekday, hhmm } = getTashkentTimeInfo();
   const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
   const { slot } = getActiveOrNextSlot(hhmm);
+  const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
 
   if (arg) {
     const floorMatch = arg.match(/^([1-5])(?:-?\s*qavat)?$/i);
     if (floorMatch) {
       const fl = parseInt(floorMatch[1], 10);
-      return bot.sendMessage(chatId, formatRoomsText(activeDay, slot, fl, 'free'), {
+      return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free'), {
         parse_mode: 'HTML',
-        reply_markup: buildRoomKeyboard(activeDay, slot, fl, 'free')
+        reply_markup: buildRoomKeyboard(activeDay, slotIdx, fl, 'free')
       });
     }
 
@@ -1241,15 +1258,15 @@ function handleRoomCommand(msg, argText = '') {
       return bot.sendMessage(chatId, formatSingleRoomInfo(normalizedRoom, activeDay), {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[{ text: '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slot}:0:free` }]]
+          inline_keyboard: [[{ text: '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slotIdx}:0:free` }]]
         }
       });
     }
   }
 
-  return bot.sendMessage(chatId, formatRoomsText(activeDay, slot, null, 'free'), {
+  return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, null, 'free'), {
     parse_mode: 'HTML',
-    reply_markup: buildRoomKeyboard(activeDay, slot, null, 'free')
+    reply_markup: buildRoomKeyboard(activeDay, slotIdx, null, 'free')
   });
 }
 
@@ -1619,16 +1636,17 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
-  // 0.1. Bo'sh / band xonalar tugmalari (rm:day:slot:floor:viewMode)
+  // 0.1. Bo'sh / band xonalar tugmalari (rm:day:slotIdx:floor:viewMode)
   if (data.startsWith('rm:')) {
-    const [, dayName, slot, floorStr, viewMode = 'free'] = data.split(':');
+    const [, dayName, slotIdxStr, floorStr, viewMode = 'free'] = data.split(':');
+    const slotIdx = parseInt(slotIdxStr, 10) || 0;
     const floorFilter = parseInt(floorStr, 10) || null;
     await bot.answerCallbackQuery(query.id);
-    return bot.editMessageText(formatRoomsText(dayName, slot, floorFilter, viewMode), {
+    return bot.editMessageText(formatRoomsText(dayName, slotIdx, floorFilter, viewMode), {
       chat_id: chatId,
       message_id: query.message.message_id,
       parse_mode: 'HTML',
-      reply_markup: buildRoomKeyboard(dayName, slot, floorFilter, viewMode)
+      reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode)
     }).catch(() => {});
   }
 
