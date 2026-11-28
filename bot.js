@@ -162,6 +162,10 @@ console.log("======================================");
 // Telegram chap tomondagi Menu tugmasini sozlash
 bot.setMyCommands([
   { command: 'jadval', description: '📅 Dars jadvali (guruh tanlash va ko‘rish)' },
+  { command: 'xona', description: '🚪 Bo‘sh xonalarni topish (/xona 210)' },
+  { command: 'gpa', description: '📊 GPA ball kalkulyatori (/gpa 4:88, 6:76)' },
+  { command: 'fokus', description: '🍅 Pomodoro dars taymeri (/fokus 25)' },
+  { command: 'karta', description: '🃏 Imtihon uchun Flashcard (/karta Fizika)' },
   { command: 'mode', description: "🎭 Rejimni tanlash (O'qituvchi, Dasturchi...)" },
   { command: 'test', description: '📝 Interaktiv test / viktorina (/test Fizika)' },
   { command: 'eslat', description: '⏰ Eslatma qo‘yish (/eslat 15m Dars)' },
@@ -176,8 +180,9 @@ bot.setMyCommands([
 // Shaxsiy chatdagi pastki doimiy tezkor tugmalar
 const MAIN_KEYBOARD = {
   keyboard: [
-    ['📅 Dars jadvali', '🎭 Rejim tanlash'],
-    ['📝 Test (Viktorina)', '💱 Valyuta kursi'],
+    ['📅 Dars jadvali', "🚪 Bo'sh xona"],
+    ['🎭 Rejim tanlash', '📝 Test (Viktorina)'],
+    ['🍅 Fokus', '📊 GPA', '💱 Valyuta kursi'],
     ['🧹 Yangi suhbat', '👤 Profil', 'ℹ️ Yordam']
   ],
   resize_keyboard: true
@@ -450,6 +455,10 @@ Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
 • 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman
 • 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (har kuni 07:30 da eslatma!)
+• 🚪 <b>/xona [raqam/qavat]</b> — Ayni damda bo'sh xonalarni topish
+• 📊 <b>/gpa</b> — Kredit-modul GPA kalkulyatori
+• 🍅 <b>/fokus [daqiqa]</b> — 25/5 Pomodoro dars taymeri
+• 🃏 <b>/karta [mavzu]</b> — Imtihon uchun yashirin javobli Flashcard
 • 🔊 <b>Ovozli javob & Eksport:</b> javoblarni ovozda eshitish, <b>Word (.doc)</b> yoki <b>.txt</b> yuklash
 • 📝 <b>/test [mavzu]</b> — Interaktiv Telegram viktorina (Quiz)
 • ⏰ <b>/eslat [vaqt] [matn]</b> — Aqlli eslatmalar (masalan: <code>/eslat 15m Dars</code>)
@@ -1030,10 +1039,413 @@ setInterval(async () => {
   }
 }, 30 * 1000);
 
+// ==================== ANTI-SPAM (FLOOD HIMOYASI) ====================
+const AI_COOLDOWN_MS = 2500;
+const userCooldowns = new Map();
+
+function checkRateLimit(userId, chatId) {
+  const key = String(userId || chatId);
+  const now = Date.now();
+  const prev = userCooldowns.get(key);
+  if (prev && now - prev.ts < AI_COOLDOWN_MS) {
+    if (!prev.warned) {
+      prev.warned = true;
+      bot.sendMessage(chatId, "⏳ Iltimos, biroz sekinroq — xabarlar orasida 2–3 soniya kuting.").catch(() => {});
+    }
+    return false;
+  }
+  userCooldowns.set(key, { ts: now, warned: false });
+  return true;
+}
+
+// ==================== BO'SH XONALAR MODULI (/xona) ====================
+const TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
+const ALL_ROOMS = (() => {
+  const set = new Set();
+  for (const g of Object.values(SCHEDULES)) {
+    for (const lessons of Object.values(g)) {
+      for (const l of lessons) {
+        if (l.room && /^\d+$/.test(l.room.trim())) {
+          set.add(l.room.trim());
+        }
+      }
+    }
+  }
+  return [...set].sort((a, b) => Number(a) - Number(b));
+})();
+
+function getActiveOrNextSlot(hhmm) {
+  for (const slot of TIME_SLOTS) {
+    const [start, end] = slot.split('-');
+    if (hhmm >= start && hhmm <= end) return { slot, status: 'now' };
+  }
+  for (const slot of TIME_SLOTS) {
+    const [start] = slot.split('-');
+    if (hhmm < start) return { slot, status: 'next' };
+  }
+  return { slot: TIME_SLOTS[0], status: 'after' };
+}
+
+function getBusyRoomsMap(dayName, slot) {
+  const busy = new Map(); // room -> { group, subject, teacher }
+  for (const [groupName, days] of Object.entries(SCHEDULES)) {
+    const lessons = days[dayName] || [];
+    for (const l of lessons) {
+      if (l.time === slot && l.room) {
+        const r = l.room.trim();
+        if (!busy.has(r)) {
+          busy.set(r, { group: groupName, subject: l.subject, teacher: l.teacher });
+        }
+      }
+    }
+  }
+  return busy;
+}
+
+function formatFreeRoomsText(dayName, slot, floorFilter = null) {
+  const { weekday, hhmm } = getTashkentTimeInfo();
+  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+
+  if (!WEEKDAYS.includes(dayName)) {
+    return `🚪 <b>Bo'sh xonalar</b>\n\nBugun (${dayUz}) darslar yo'q (dam olish kuni).\n\n<i>⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
+  }
+
+  const busy = getBusyRoomsMap(dayName, slot);
+  const freeRooms = ALL_ROOMS.filter((r) => {
+    if (busy.has(r)) return false;
+    if (floorFilter) return Math.floor(Number(r) / 100) === floorFilter;
+    return true;
+  });
+
+  const floorTitle = floorFilter ? `${floorFilter}-qavat` : 'Barcha qavatlar';
+  let text = `🚪 <b>Bo'sh xonalar (${floorTitle})</b>\n📆 Kun: <b>${dayUz}</b> | ⏰ Para: <b>${slot}</b>\n🕒 Hozirgi vaqt: ${hhmm}\n\n`;
+
+  if (freeRooms.length === 0) {
+    text += `😔 Bu vaqtda <b>${floorTitle}</b> bo'yicha bo'sh xona topilmadi.\n`;
+  } else {
+    const byFloor = {};
+    for (const r of freeRooms) {
+      const fl = Math.floor(Number(r) / 100);
+      if (!byFloor[fl]) byFloor[fl] = [];
+      byFloor[fl].push(r);
+    }
+    for (const fl of Object.keys(byFloor).sort()) {
+      text += `🏢 <b>${fl}-qavat:</b> ${byFloor[fl].map((r) => `<code>${r}</code>`).join(', ')}\n`;
+    }
+  }
+
+  text += `\n<i>⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
+  return text;
+}
+
+function buildRoomKeyboard(dayName, slot, floorFilter = null) {
+  const slotBtns = TIME_SLOTS.map((s) => ({
+    text: (s === slot ? '• ' : '') + s.split('-')[0],
+    callback_data: `rm:${dayName}:${s}:${floorFilter || 0}`
+  }));
+
+  const floorBtns = [1, 2, 3, 4, 5].map((fl) => ({
+    text: (floorFilter === fl ? '• ' : '') + `${fl}-qavat`,
+    callback_data: `rm:${dayName}:${slot}:${fl}`
+  }));
+
+  return {
+    inline_keyboard: [
+      slotBtns,
+      floorBtns,
+      [{ text: '🌐 Barcha qavatlar', callback_data: `rm:${dayName}:${slot}:0` }]
+    ]
+  };
+}
+
+function formatSingleRoomInfo(roomNum, dayName) {
+  const { hhmm } = getTashkentTimeInfo();
+  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+  const { slot: curSlot, status } = getActiveOrNextSlot(hhmm);
+
+  const daySchedule = [];
+  for (const s of TIME_SLOTS) {
+    const busy = getBusyRoomsMap(dayName, s);
+    daySchedule.push({ time: s, info: busy.get(roomNum) || null });
+  }
+
+  let text = `🚪 <b>${escapeHtml(roomNum)}-xona holati (${dayUz})</b>\n\n`;
+
+  if (!WEEKDAYS.includes(dayName)) {
+    text += `✅ Bugun dam olish kuni — xona jadval bo'yicha bo'sh.\n`;
+  } else {
+    const nowEntry = daySchedule.find((x) => x.time === curSlot);
+    if (status === 'now') {
+      text += nowEntry?.info
+        ? `🔴 <b>Hozir (${curSlot}) BAND:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
+        : `🟢 <b>Hozir (${curSlot}) BO'SH!</b>\n\n`;
+    }
+    text += `<b>Kunlik jadvali:</b>\n`;
+    for (const item of daySchedule) {
+      if (item.info) {
+        text += `🔴 ${item.time}: <b>${escapeHtml(item.info.group)}</b> (${escapeHtml(item.info.subject)})\n`;
+      } else {
+        text += `🟢 ${item.time}: <i>Bo'sh</i>\n`;
+      }
+    }
+  }
+
+  text += `\n<i>⚠️ Eslatma: Bu xona dars jadvali bo'yicha ko'rsatilmoqda, borishdan oldin yana bir bor tekshirib ko'ring.</i>`;
+  return text;
+}
+
+function handleRoomCommand(msg, argText = '') {
+  const chatId = msg.chat.id;
+  const arg = (argText || '').trim();
+  const { weekday, hhmm } = getTashkentTimeInfo();
+  const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
+  const { slot } = getActiveOrNextSlot(hhmm);
+
+  if (arg) {
+    const floorMatch = arg.match(/^([1-5])(?:-?\s*qavat)?$/i);
+    if (floorMatch) {
+      const fl = parseInt(floorMatch[1], 10);
+      return bot.sendMessage(chatId, formatFreeRoomsText(activeDay, slot, fl), {
+        parse_mode: 'HTML',
+        reply_markup: buildRoomKeyboard(activeDay, slot, fl)
+      });
+    }
+
+    if (/^\d{2,4}$/.test(arg)) {
+      return bot.sendMessage(chatId, formatSingleRoomInfo(arg, activeDay), { parse_mode: 'HTML' });
+    }
+  }
+
+  return bot.sendMessage(chatId, formatFreeRoomsText(activeDay, slot, null), {
+    parse_mode: 'HTML',
+    reply_markup: buildRoomKeyboard(activeDay, slot, null)
+  });
+}
+
+// ==================== GPA KALKULYATORI (/gpa) ====================
+function scoreTo4Scale(score) {
+  if (score >= 90) return 4.0;
+  if (score >= 85) return 3.7;
+  if (score >= 80) return 3.3;
+  if (score >= 75) return 3.0;
+  if (score >= 70) return 2.7;
+  if (score >= 65) return 2.3;
+  if (score >= 60) return 2.0;
+  return 0.0;
+}
+
+function scoreTo5Scale(score) {
+  if (score >= 90) return 5;
+  if (score >= 70) return 4;
+  if (score >= 60) return 3;
+  return 2;
+}
+
+function handleGpaCommand(msg, argText = '') {
+  const chatId = msg.chat.id;
+  const input = (argText || '').trim();
+
+  if (!input) {
+    return bot.sendMessage(
+      chatId,
+      `📊 <b>GPA Kalkulyatori</b>\n\n` +
+      `Har bir fan uchun <code>kredit:ball</code> ko'rinishida yozing:\n\n` +
+      `<b>Misol (100 ballik tizim):</b>\n<code>/gpa 4:88, 6:76, 4:92, 2:85</code>\n\n` +
+      `<b>Misol (5 ballik baho):</b>\n<code>/gpa 4:5, 6:4, 4:5</code>`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const tokens = input.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean);
+  const items = [];
+  for (const tok of tokens) {
+    const m = tok.match(/^(\d+(?:\.\d+)?)\s*[:\s\-]\s*(\d+(?:\.\d+)?)$/);
+    if (m) {
+      const credit = parseFloat(m[1]);
+      const grade = parseFloat(m[2]);
+      if (credit > 0 && grade >= 0 && grade <= 100) {
+        items.push({ credit, grade });
+      }
+    }
+  }
+
+  if (items.length === 0) {
+    return bot.sendMessage(
+      chatId,
+      "⚠️ Format noto'g'ri. Misol: <code>/gpa 4:88, 6:76, 4:92</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const isFiveScale = items.every((x) => x.grade <= 5);
+  let totalCredits = 0;
+  let sum5 = 0;
+  let sum4 = 0;
+  let sum100 = 0;
+
+  for (const it of items) {
+    totalCredits += it.credit;
+    if (isFiveScale) {
+      sum5 += it.credit * it.grade;
+      const gpa4 = it.grade >= 5 ? 4.0 : it.grade >= 4 ? 3.0 : it.grade >= 3 ? 2.0 : 0.0;
+      sum4 += it.credit * gpa4;
+    } else {
+      sum100 += it.credit * it.grade;
+      sum5 += it.credit * scoreTo5Scale(it.grade);
+      sum4 += it.credit * scoreTo4Scale(it.grade);
+    }
+  }
+
+  const avg5 = (sum5 / totalCredits).toFixed(2);
+  const avg4 = (sum4 / totalCredits).toFixed(2);
+  const avg100 = isFiveScale ? null : (sum100 / totalCredits).toFixed(1);
+
+  let text = `📊 <b>GPA Hisoblash Natijasi</b>\n\n`;
+  text += `• Fanlar soni: <b>${items.length} ta</b>\n`;
+  text += `• Jami kredit: <b>${totalCredits}</b>\n`;
+  if (avg100) text += `• O'rtacha foiz (100 ballik): <b>${avg100}%</b>\n`;
+  text += `• <b>GPA (5.0 tizimda): ${avg5}</b>\n`;
+  text += `• <b>GPA (4.0 tizimda): ${avg4}</b>`;
+
+  bot.sendMessage(chatId, text, { parse_mode: 'HTML' });
+}
+
+// ==================== POMODORO FOKUS TAYMERI (/fokus) ====================
+const activeFocusTimers = new Map();
+
+function handleFocusCommand(msg, argText = '') {
+  const chatId = msg.chat.id;
+  const arg = (argText || '').trim().toLowerCase();
+
+  if (arg === 'stop' || arg === 'toxtat' || arg === "to'xta") {
+    const existing = activeFocusTimers.get(chatId);
+    if (!existing) {
+      return bot.sendMessage(chatId, "ℹ️ Hozir faol fokus taymeri yo'q.");
+    }
+    clearTimeout(existing.timerId);
+    activeFocusTimers.delete(chatId);
+    return bot.sendMessage(chatId, "🛑 Fokus taymeri to'xtatildi.");
+  }
+
+  if (activeFocusTimers.has(chatId)) {
+    return bot.sendMessage(
+      chatId,
+      "🍅 Sizda allaqachon fokus taymeri ishlamoqda! To'xtatish uchun: <code>/fokus stop</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  let minutes = 25;
+  if (arg) {
+    const parsed = parseInt(arg, 10);
+    if (isNaN(parsed) || parsed < 1 || parsed > 90) {
+      return bot.sendMessage(chatId, "⚠️ Daqiqani 1 dan 90 gacha kiriting. Misol: <code>/fokus 25</code>", { parse_mode: 'HTML' });
+    }
+    minutes = parsed;
+  }
+
+  const breakMins = minutes >= 20 ? 5 : 2;
+  const timerId = setTimeout(() => {
+    activeFocusTimers.delete(chatId);
+    bot.sendMessage(
+      chatId,
+      `🔔 <b>Fokus vaqti tugadi (${minutes} daqiqa)!</b>\n\nAjoyib ish! Endi <b>${breakMins} daqiqa</b> tanaffus qiling (ko'zlarga dam bering, suv iching).`,
+      { parse_mode: 'HTML' }
+    ).catch(() => {});
+
+    const breakId = setTimeout(() => {
+      activeFocusTimers.delete(chatId);
+      bot.sendMessage(
+        chatId,
+        "⚡ <b>Tanaffus tugadi!</b>\nYangi raundni boshlash uchun <code>/fokus</code> bosing.",
+        { parse_mode: 'HTML' }
+      ).catch(() => {});
+    }, breakMins * 60 * 1000);
+
+    activeFocusTimers.set(chatId, { timerId: breakId });
+  }, minutes * 60 * 1000);
+
+  activeFocusTimers.set(chatId, { timerId });
+  bot.sendMessage(
+    chatId,
+    `🍅 <b>Fokus taymeri boshlandi: ${minutes} daqiqa!</b>\n\nDiqqatni jamlang, vaqt tugaganda o'zim xabar beraman.\n<i>To'xtatish:</i> <code>/fokus stop</code>`,
+    { parse_mode: 'HTML' }
+  );
+}
+
+// ==================== FLASHCARD YODLASH KARTALARI (/karta) ====================
+async function handleFlashcardCommand(msg, topicArg = '') {
+  const chatId = msg.chat.id;
+  const userId = msg.from?.id;
+  const topic = (topicArg || '').trim();
+
+  if (!topic) {
+    return bot.sendMessage(
+      chatId,
+      `🃏 <b>Imtihon uchun Flashcard kartalari</b>\n\nMavzu nomini yozing, sizga yashirin javobli savol-javob kartalarini tuzib beraman:\n\n<b>Misollar:</b>\n<code>/karta Kvant fizikasi</code>\n<code>/karta Ingliz tili irregular verbs</code>\n<code>/karta Konstitutsiya asoslari</code>`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  if (!checkRateLimit(userId, chatId)) return;
+  bot.sendChatAction(chatId, 'typing');
+
+  const prompt =
+    `"${topic}" mavzusi bo'yicha imtihonga tayyorlanish uchun 5 ta eng muhim savol-javob (flashcard) tuzib ber. ` +
+    `Faqat toza JSON massiv qaytar: [{"q": "Savol", "a": "Qisqa aniq javob"}]. ` +
+    `LaTeX ishlatma (oddiy Unicode ishlat).`;
+
+  try {
+    const { reply } = await askGemini(
+      [{ role: 'user', parts: [{ text: prompt }] }],
+      "Siz o'zbek tilida imtihon kartochkalari tuzuvchi ustozsiz. Faqat toza JSON massiv qaytaring.",
+      { responseMimeType: 'application/json', temperature: 0.5 }
+    );
+
+    const jsonMatch = reply.match(/\[[\s\S]*\]/);
+    const cards = JSON.parse(jsonMatch ? jsonMatch[0] : reply);
+    if (!Array.isArray(cards) || cards.length === 0) throw new Error("Kartalar shakllanmadi.");
+
+    let text = `🃏 <b>Flashcard: ${escapeHtml(topic)}</b>\n<i>Javobni ko'rish uchun qora chiziq ustiga bosing:</i>\n\n`;
+    cards.slice(0, 6).forEach((c, i) => {
+      const q = escapeHtml(cleanLatexToUnicode(String(c.q || '')));
+      const a = escapeHtml(cleanLatexToUnicode(String(c.a || '')));
+      if (q && a) {
+        text += `<b>${i + 1}. ${q}</b>\n👉 <tg-spoiler>${a}</tg-spoiler>\n\n`;
+      }
+    });
+
+    await bot.sendMessage(chatId, text.trim(), { parse_mode: 'HTML' });
+  } catch (err) {
+    console.error("Flashcard xatosi:", err.message);
+    bot.sendMessage(chatId, "⚠️ Flashcard yaratishda xatolik yuz berdi. Qayta urinib ko'ring.");
+  }
+}
+
 // Buyruqlar
 bot.onText(/^\/jadval(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
   handleScheduleCommand(msg, match[1]);
+});
+
+bot.onText(/^\/xona(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleRoomCommand(msg, match[1]);
+});
+
+bot.onText(/^\/gpa(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleGpaCommand(msg, match[1]);
+});
+
+bot.onText(/^\/fokus(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleFocusCommand(msg, match[1]);
+});
+
+bot.onText(/^\/karta(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleFlashcardCommand(msg, match[1]);
 });
 bot.onText(/^\/(start|help)(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
@@ -1057,6 +1469,7 @@ bot.onText(/^\/kurs(?:@\w+)?$/, (msg) => {
 
 bot.onText(/^\/test(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
+  if ((match[1] || '').trim() && !checkRateLimit(msg.from?.id, msg.chat.id)) return;
   handleTestCommand(msg, match[1]);
 });
 
@@ -1067,6 +1480,7 @@ bot.onText(/^\/eslat(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
 
 bot.onText(/^\/wiki(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
+  if ((match[1] || '').trim() && !checkRateLimit(msg.from?.id, msg.chat.id)) return;
   handleWikiCommand(msg, match[1]);
 });
 
@@ -1177,6 +1591,19 @@ bot.on('callback_query', async (query) => {
       }).catch(() => {});
     }
     return;
+  }
+
+  // 0.1. Bo'sh xonalar tugmalari (rm:day:slot:floor)
+  if (data.startsWith('rm:')) {
+    const [, dayName, slot, floorStr] = data.split(':');
+    const floorFilter = parseInt(floorStr, 10) || null;
+    await bot.answerCallbackQuery(query.id);
+    return bot.editMessageText(formatFreeRoomsText(dayName, slot, floorFilter), {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      parse_mode: 'HTML',
+      reply_markup: buildRoomKeyboard(dayName, slot, floorFilter)
+    }).catch(() => {});
   }
 
   // 1. Rejimni o'zgartirish
@@ -1328,6 +1755,18 @@ bot.on('message', async (msg) => {
       if (!checkAuthOrReject(msg)) return;
       return handleScheduleCommand(msg, '');
     }
+    if (msg.text === "🚪 Bo'sh xona") {
+      if (!checkAuthOrReject(msg)) return;
+      return handleRoomCommand(msg, '');
+    }
+    if (msg.text === '🍅 Fokus') {
+      if (!checkAuthOrReject(msg)) return;
+      return handleFocusCommand(msg, '');
+    }
+    if (msg.text === '📊 GPA') {
+      if (!checkAuthOrReject(msg)) return;
+      return handleGpaCommand(msg, '');
+    }
     if (msg.text === '🎭 Rejim tanlash') {
       if (!checkAuthOrReject(msg)) return;
       return sendModeSelector(chatId);
@@ -1357,6 +1796,7 @@ bot.on('message', async (msg) => {
   // Guruhda faqat @bot yoki Reply bo'lganda javob beradi
   if (!shouldRespondInGroup(msg)) return;
   if (!checkAuthOrReject(msg)) return;
+  if (!checkRateLimit(userId, chatId)) return;
 
   const replyToId = isGroupChat(msg) ? msg.message_id : null;
   const systemPrompt = getSystemPrompt(chatId, userId);
