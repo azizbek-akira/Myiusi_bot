@@ -7,6 +7,23 @@ const TelegramBot = require('node-telegram-bot-api');
 const SCHEDULES = require('./schedules.json');
 const GROUP_NAMES = Object.keys(SCHEDULES);
 const USER_SCHEDULES_FILE = path.join(__dirname, 'user_schedules.json');
+const USER_PROFILES_FILE = path.join(__dirname, 'user_profiles.json');
+const {
+  getLang,
+  hasSelectedLang,
+  setLang,
+  localizeText,
+  localizeMarkup,
+  MODES_BY_LANG,
+  MAIN_KEYBOARDS,
+  getQuickActionMarkup,
+  getStudyActionMarkup,
+  QUICK_PROMPTS_BY_LANG,
+  DAY_LABELS,
+  DAY_SHORT,
+  FLOOR_INFO,
+  tr
+} = require('./i18n');
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const apiKey = process.env.GEMINI_API_KEY;
@@ -30,6 +47,44 @@ const ALLOWED_IDS = new Set(
 );
 
 const bot = new TelegramBot(token, { polling: true });
+
+// O'zbek (Kirill) rejimi uchun chiqish xabarlari va tugmalarni avtomatik kirillchaga o'tkazish
+const _origSendMessage = bot.sendMessage.bind(bot);
+bot.sendMessage = (chatId, text, options = {}) => {
+  const lang = getLang(chatId);
+  if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
+    const cleanOpts = { ...options };
+    if (cleanOpts.reply_markup) cleanOpts.reply_markup = localizeMarkup(lang, cleanOpts.reply_markup);
+    return _origSendMessage(chatId, localizeText(lang, text), cleanOpts);
+  }
+  const cleanOpts = { ...options };
+  delete cleanOpts._skipAutoCyrl;
+  return _origSendMessage(chatId, text, cleanOpts);
+};
+
+const _origEditMessageText = bot.editMessageText.bind(bot);
+bot.editMessageText = (text, options = {}) => {
+  const chatId = options.chat_id;
+  const lang = chatId ? getLang(chatId) : 'uz';
+  if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
+    const cleanOpts = { ...options };
+    if (cleanOpts.reply_markup) cleanOpts.reply_markup = localizeMarkup(lang, cleanOpts.reply_markup);
+    return _origEditMessageText(localizeText(lang, text), cleanOpts);
+  }
+  const cleanOpts = { ...options };
+  delete cleanOpts._skipAutoCyrl;
+  return _origEditMessageText(text, cleanOpts);
+};
+
+const _origEditMessageReplyMarkup = bot.editMessageReplyMarkup.bind(bot);
+bot.editMessageReplyMarkup = (replyMarkup, options = {}) => {
+  const chatId = options.chat_id;
+  const lang = chatId ? getLang(chatId) : 'uz';
+  if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
+    return _origEditMessageReplyMarkup(localizeMarkup(lang, replyMarkup), options);
+  }
+  return _origEditMessageReplyMarkup(replyMarkup, options);
+};
 
 // Bot ma'lumotlari (guruhlarda @username ni aniqlash uchun)
 let botInfo = { id: null, username: '' };
@@ -69,39 +124,39 @@ const TTS_MODELS = [
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB limit
 
-const BASE_RULES =
-  "\n\nQat'iy qoidalar:\n" +
-  "1. Faqat foydalanuvchi yozgan tilda (asosan o'zbek tilida, imlo xatolarsiz) javob bering.\n" +
-  "2. Hech qachon javob oxirida yoki o'rtasida boshqa tilga yoki aloqasiz mavzularga o'tib ketmang.\n" +
-  "3. Telegram LaTeX formatini qo'llab-quvvatlamaydi! Shu sababli HECH QACHON '$', '$$', '\\frac', '\\text', '\\cdot', '\\sqrt' kabi LaTeX kodlarini ishlatmang. " +
-  "Buning o'rniga oddiy Unicode belgilaridan foydalaning (masalan: P₁ · V₁ = P₂ · V₂, V₁ / T₁ = V₂ / T₂, T = t°C + 273, x², √x, ±, ≈).\n" +
-  "4. Javob tugashi bilan darhol to'xtang.";
-
-const MODES = {
-  assistant: {
-    label: "🤖 Oddiy yordamchi",
-    prompt: "Siz Telegramdagi aqlli, samimiy va universal AI yordamchisiz. Aniq, lo'nda va foydali javob bering." + BASE_RULES
-  },
-  teacher: {
-    label: "👨‍🏫 O'qituvchi / Repetitor",
-    prompt: "Siz tajribali va sabrli o'qituvchi-repetitorsiz. Mavzularni sodda tilda, qadamma-qadam, hayotiy misollar va formulalar bilan tushuntiring." + BASE_RULES
-  },
-  developer: {
-    label: "💻 Dasturchi",
-    prompt: "Siz katta tajribaga ega Senior dasturchisiz. Toza kod yozing, xatolarni aniq ko'rsating va eng yaxshi amaliyotlarni tushuntiring." + BASE_RULES
-  },
-  translator: {
-    label: "🌐 Tarjimon",
-    prompt: "Siz professional tarjimonsiz. Foydalanuvchi yuborgan matnni ma'nosini buzmasdan, tabiiy va adabiy tarzda tarjima qiling (o'zbekcha matnni inglizchaga, inglizcha/ruscha matnni o'zbekchaga, yoki so'ralgan tilga)." + BASE_RULES
-  }
-};
+function getModes(chatId) {
+  return MODES_BY_LANG[getLang(chatId)] || MODES_BY_LANG.uz;
+}
 
 // Xotira saqlagichlar
 const chatHistories = new Map();
 const chatModes = new Map();
-const userProfiles = new Map();
 const sentRawMessages = new Map();
 const activeReminders = new Map();
+const pendingProfileEdit = new Map();
+
+function loadUserProfiles() {
+  try {
+    if (fs.existsSync(USER_PROFILES_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(USER_PROFILES_FILE, 'utf8'));
+      return new Map(Object.entries(raw));
+    }
+  } catch (err) {
+    console.warn("user_profiles.json o'qishda xato:", err.message);
+  }
+  return new Map();
+}
+
+const userProfiles = loadUserProfiles();
+
+function saveUserProfiles() {
+  try {
+    const obj = Object.fromEntries(userProfiles.entries());
+    fs.writeFileSync(USER_PROFILES_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch (err) {
+    console.warn("user_profiles.json saqlashda xato:", err.message);
+  }
+}
 
 function rememberSentMessage(messageId, rawText) {
   if (!messageId || !rawText) return;
@@ -135,11 +190,15 @@ function pushHistory(chatId, role, text) {
 }
 
 function getSystemPrompt(chatId, userId, overrideMode = null) {
+  const lang = getLang(chatId);
   const modeKey = overrideMode || getMode(chatId);
-  let prompt = MODES[modeKey].prompt;
-  const profile = userProfiles.get(userId);
+  const modes = getModes(chatId);
+  let prompt = (modes[modeKey] || modes.assistant).prompt;
+  const profile = userProfiles.get(String(userId));
   if (profile) {
-    prompt += `\n\nFoydalanuvchi haqida shaxsiy ma'lumot (javoblarni shunga moslashtir): ${profile}`;
+    prompt += lang === 'ru'
+      ? `\n\nЛичная информация о пользователе (адаптируй ответы под неё): ${profile}`
+      : `\n\nFoydalanuvchi haqida shaxsiy ma'lumot (javoblarni shunga moslashtir): ${profile}`;
   }
   return prompt;
 }
@@ -159,10 +218,11 @@ console.log("Asosiy model:", MODELS[0]);
 console.log("Shaxsiy himoya (Whitelist):", ALLOWED_IDS.size > 0 ? `YOQILGAN (${ALLOWED_IDS.size} ta ID)` : "O'CHIRILGAN (barcha uchun ochiq)");
 console.log("======================================");
 
-// Telegram chap tomondagi Menu tugmasini sozlash
+// Telegram chap tomondagi Menu tugmasini sozlash (O'zbekcha va Ruscha)
 bot.setMyCommands([
   { command: 'jadval', description: '📅 Dars jadvali (guruh tanlash va ko‘rish)' },
   { command: 'xona', description: '🚪 Bo‘sh xonalarni topish (/xona 210)' },
+  { command: 'ustoz', description: "👨‍🏫 O'qituvchini topish (/ustoz Ism)" },
   { command: 'gpa', description: '📊 GPA ball kalkulyatori (/gpa 4:88, 6:76)' },
   { command: 'fokus', description: '🍅 Pomodoro dars taymeri (/fokus 25)' },
   { command: 'karta', description: '🃏 Imtihon uchun Flashcard (/karta Fizika)' },
@@ -172,46 +232,30 @@ bot.setMyCommands([
   { command: 'wiki', description: '📖 Wikipedia qidiruv (/wiki Amir Temur)' },
   { command: 'qr', description: '📱 QR-kod yaratish (/qr https://t.me)' },
   { command: 'profile', description: '👤 Shaxsiy profilni sozlash' },
+  { command: 'settings', description: '⚙️ Sozlamalar (til, bildirishnomalar, profil)' },
+  { command: 'lang', description: "🌐 Tilni o'zgartirish (O'zbekcha / Русский)" },
   { command: 'clear', description: '🧹 Suhbat tarixini tozalash' },
   { command: 'help', description: "ℹ️ Yordam va qo'llanma" }
 ]).catch((err) => console.warn("Menu sozlashda ogohlantirish:", err.message));
 
-// Shaxsiy chatdagi pastki doimiy tezkor tugmalar
-const MAIN_KEYBOARD = {
-  keyboard: [
-    ['📅 Dars jadvali', "🚪 Bo'sh xona"],
-    ['🎭 Rejim tanlash', '📝 Test (Viktorina)'],
-    ['🍅 Fokus', '📊 GPA', '👤 Profil'],
-    ['🧹 Yangi suhbat', 'ℹ️ Yordam']
-  ],
-  resize_keyboard: true
-};
-
-// Har bir javob ostida chiqadigan tezkor amallar tugmalari
-const QUICK_ACTION_MARKUP = {
-  inline_keyboard: [
-    [
-      { text: '📝 Qisqartir', callback_data: 'quick:shorten' },
-      { text: '🔍 Batafsilroq', callback_data: 'quick:detail' }
-    ],
-    [
-      { text: '🇬🇧 Inglizchaga', callback_data: 'quick:en' },
-      { text: '🇷🇺 Ruschaga', callback_data: 'quick:ru' }
-    ],
-    [
-      { text: '🔊 Ovozda eshitish', callback_data: 'quick:tts' },
-      { text: '📥 Word (.doc)', callback_data: 'quick:export_doc' },
-      { text: '📄 .txt', callback_data: 'quick:export_txt' }
-    ]
-  ]
-};
-
-const QUICK_PROMPTS = {
-  shorten: "Oxirgi javobingni eng muhim nuqtalarini qoldirib, qisqa va lo'nda qilib qayta yoz.",
-  detail: "Oxirgi javobingni yanada batafsilroq, misollar va chuqurroq tushuntirishlar bilan yozib ber.",
-  en: "Oxirgi javobingni to'liq, tabiiy va professional INGLIZ tiliga tarjima qilib ber (o'zbekcha izoh qo'shma, faqat inglizcha tarjimasini ber).",
-  ru: "Oxirgi javobingni to'liq, tabiiy va adabiy RUS tiliga tarjima qilib ber (o'zbekcha izoh qo'shma, faqat ruscha tarjimasini ber)."
-};
+bot.setMyCommands([
+  { command: 'jadval', description: '📅 Расписание занятий (выбор группы)' },
+  { command: 'xona', description: '🚪 Свободные аудитории (/xona 210)' },
+  { command: 'ustoz', description: '👨‍🏫 Поиск преподавателя (/ustoz Имя)' },
+  { command: 'gpa', description: '📊 Калькулятор GPA (/gpa 4:88, 6:76)' },
+  { command: 'fokus', description: '🍅 Таймер Помодоро (/fokus 25)' },
+  { command: 'karta', description: '🃏 Карточки для экзамена (/karta Физика)' },
+  { command: 'mode', description: '🎭 Выбор режима ИИ (Учитель, Программист...)' },
+  { command: 'test', description: '📝 Интерактивный тест (/test Физика)' },
+  { command: 'eslat', description: '⏰ Напоминание (/eslat 15m Пара)' },
+  { command: 'wiki', description: '📖 Поиск в Википедии (/wiki Амир Темур)' },
+  { command: 'qr', description: '📱 Создать QR-код (/qr https://t.me)' },
+  { command: 'profile', description: '👤 Настроить личный профиль' },
+  { command: 'settings', description: '⚙️ Настройки (язык, уведомления, профиль)' },
+  { command: 'lang', description: '🌐 Сменить язык (O‘zbekcha / Русский)' },
+  { command: 'clear', description: '🧹 Очистить историю диалога' },
+  { command: 'help', description: 'ℹ️ Помощь и инструкция' }
+], { language_code: 'ru' }).catch((err) => console.warn("RU Menu sozlashda ogohlantirish:", err.message));
 
 // LaTeX ni Unicode ga tozalash
 function cleanLatexToUnicode(text) {
@@ -354,7 +398,9 @@ async function sendFormattedMessage(chatId, text, replyToId = null, withActions 
     const isLast = i === chunks.length - 1;
     const htmlChunk = markdownToTelegramHtml(chunk);
     const extraOptions = {};
-    if (isLast && withActions) extraOptions.reply_markup = QUICK_ACTION_MARKUP;
+    if (isLast && withActions) {
+      extraOptions.reply_markup = (typeof withActions === 'object') ? withActions : getQuickActionMarkup(getLang(chatId));
+    }
     if (i === 0 && replyToId) extraOptions.reply_to_message_id = replyToId;
 
     try {
@@ -437,14 +483,183 @@ function checkAuthOrReject(msg) {
   return false;
 }
 
+function sendLanguagePicker(chatId, showWelcomeAfter = false, editMessageId = null) {
+  const suffix = showWelcomeAfter ? ':welcome' : '';
+  const text =
+    "🌐 <b>Tilni tanlang / Выберите язык:</b>\n\n" +
+    "🇺🇿 O'zbek tili — <i>Lotin yoki Кирилл alifbosida</i>\n" +
+    "🇷🇺 Русский язык — <i>бот будет работать на русском</i>";
+  const replyMarkup = {
+    inline_keyboard: [[
+      { text: "🇺🇿 O'zbek tili", callback_data: `lang:uz_ask${suffix}` },
+      { text: "🇷🇺 Русский язык", callback_data: `lang:ru${suffix}` }
+    ]]
+  };
+
+  if (editMessageId) {
+    return bot.editMessageText(text, {
+      chat_id: chatId,
+      message_id: editMessageId,
+      parse_mode: 'HTML',
+      reply_markup: replyMarkup,
+      _skipAutoCyrl: true
+    }).catch(() => {});
+  }
+  return bot.sendMessage(chatId, text, {
+    parse_mode: 'HTML',
+    reply_markup: replyMarkup,
+    _skipAutoCyrl: true
+  });
+}
+
+function sendUzbekScriptPicker(chatId, showWelcomeAfter = false, editMessageId = null) {
+  const suffix = showWelcomeAfter ? ':welcome' : '';
+  const text =
+    "🇺🇿 <b>Yozuv turini tanlang / Ёзув турини танланг:</b>\n\n" +
+    "• <b>Lotin:</b> <code>Salom, bugungi dars jadvali</code>\n" +
+    "• <b>Кирилл:</b> <code>Салом, бугунги дарс жадвали</code>";
+  const replyMarkup = {
+    inline_keyboard: [
+      [
+        { text: "🇺🇿 Lotin (O'zbekcha)", callback_data: `lang:uz${suffix}` },
+        { text: "🇺🇿 Кирилл (Ўзбекча)", callback_data: `lang:uz_cyrl${suffix}` }
+      ],
+      [
+        { text: "⬅️ Orqaga / Назад", callback_data: `lang:back${suffix}` }
+      ]
+    ]
+  };
+
+  if (editMessageId) {
+    return bot.editMessageText(text, {
+      chat_id: chatId,
+      message_id: editMessageId,
+      parse_mode: 'HTML',
+      reply_markup: replyMarkup,
+      _skipAutoCyrl: true
+    }).catch(() => {});
+  }
+  return bot.sendMessage(chatId, text, {
+    parse_mode: 'HTML',
+    reply_markup: replyMarkup,
+    _skipAutoCyrl: true
+  });
+}
+
+function sendSettingsMenu(chatId, userId, editMessageId = null) {
+  const lang = getLang(chatId);
+  const pref = userSchedulePrefs.get(String(chatId)) || {};
+  const groupName = Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]
+    ? GROUP_NAMES[pref.groupIdx]
+    : null;
+  const morningOn = pref.notify !== false;
+  const beforeOn = pref.beforeLesson === true;
+  const focusOn = pref.focusNotify !== false;
+  const allMuted = !morningOn && !beforeOn && !focusOn;
+  const profile = userProfiles.get(String(userId));
+
+  const langLabel = lang === 'ru'
+    ? '🇷🇺 Русский язык'
+    : (lang === 'uz_cyrl' ? '🇺🇿 Ўзбек тили (Кирилл)' : "🇺🇿 O'zbek tili (Lotin)");
+
+  const text = lang === 'ru'
+    ? `⚙️ <b>Настройки</b>\n\n` +
+      `🌐 <b>Язык:</b> ${langLabel}\n` +
+      `🎓 <b>Группа:</b> ${groupName ? `<code>${escapeHtml(groupName)}</code>` : '<i>Не выбрана</i>'}\n` +
+      `🔔 <b>07:30 Расписание:</b> ${morningOn ? '✅ Вкл' : '❌ Выкл'}\n` +
+      `⏰ <b>За 10 мин до пары:</b> ${beforeOn ? '✅ Вкл' : '❌ Выкл'}\n` +
+      `🍅 <b>Уведомления Помодоро:</b> ${focusOn ? '✅ Вкл' : '❌ Выкл'}\n` +
+      `👤 <b>Личный профиль:</b> ${profile ? `<i>${escapeHtml(profile)}</i>` : '<i>Не задан</i>'}`
+    : `⚙️ <b>Sozlamalar</b>\n\n` +
+      `🌐 <b>Til:</b> ${langLabel}\n` +
+      `🎓 <b>Guruh:</b> ${groupName ? `<code>${escapeHtml(groupName)}</code>` : '<i>Tanlanmagan</i>'}\n` +
+      `🔔 <b>07:30 Kunlik jadval:</b> ${morningOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
+      `⏰ <b>Darsdan 10 daq oldin:</b> ${beforeOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
+      `🍅 <b>Fokus taymer xabarlari:</b> ${focusOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
+      `👤 <b>Shaxsiy profil:</b> ${profile ? `<i>${escapeHtml(profile)}</i>` : '<i>Kiritilmagan</i>'}`;
+
+  const keyboard = [
+    [{ text: lang === 'ru' ? '🌐 Сменить язык (Узб / Рус)' : '🌐 Tilni tanlash (Lotin / Кирилл / Рус)', callback_data: 'cfg:lang' }],
+    [
+      { text: `${morningOn ? '🔔' : '🔕'} 07:30: ${morningOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:morning' },
+      { text: `${beforeOn ? '⏰' : '⏱'} 10 daq: ${beforeOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:before' }
+    ],
+    [
+      { text: `🍅 Fokus: ${focusOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:focus' },
+      {
+        text: allMuted
+          ? (lang === 'ru' ? '🔔 Включить все' : '🔔 Barchasini yoqish')
+          : (lang === 'ru' ? '🔕 Отключить все' : '🔕 Barchasini o‘chirish'),
+        callback_data: 'cfg:notif:toggleall'
+      }
+    ],
+    [
+      { text: lang === 'ru' ? '✏️ Редактировать профиль' : '✏️ Profilni tahrirlash', callback_data: 'cfg:profile_edit' },
+      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'sch:cats' }
+    ]
+  ];
+
+  if (lang === 'ru') {
+    keyboard[1][1].text = `${beforeOn ? '⏰' : '⏱'} За 10 мин: ${beforeOn ? '✅' : '❌'}`;
+    keyboard[2][0].text = `🍅 Фокус: ${focusOn ? '✅' : '❌'}`;
+  }
+
+  if (profile) {
+    keyboard.push([{ text: lang === 'ru' ? '🗑 Очистить профиль' : '🗑 Profilni tozalash', callback_data: 'cfg:profile_clear' }]);
+  }
+
+  if (editMessageId) {
+    return bot.editMessageText(text, {
+      chat_id: chatId,
+      message_id: editMessageId,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: keyboard }
+    }).catch(() => {});
+  }
+
+  return bot.sendMessage(chatId, text, {
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: keyboard }
+  });
+}
+
 function sendWelcome(msg) {
   const chatId = msg.chat.id;
-  const firstName = msg.from?.first_name || "Do'stim";
-  const currentMode = MODES[getMode(chatId)].label;
-  const groupTag = botInfo.username ? `@${botInfo.username}` : 'botni';
+  const lang = getLang(chatId);
+  const firstName = msg.from?.first_name || (lang === 'ru' ? "Друг" : "Do'stim");
+  const modes = getModes(chatId);
+  const currentMode = (modes[getMode(chatId)] || modes.assistant).label;
+  const groupTag = botInfo.username ? `@${botInfo.username}` : (lang === 'ru' ? 'бота' : 'botni');
 
-  const welcomeText =
-`<b>Salom, ${escapeHtml(firstName)}! 👋</b>
+  const welcomeText = lang === 'ru'
+    ? `<b>Привет, ${escapeHtml(firstName)}! 👋</b>
+
+Я многофункциональный ИИ-помощник для студентов на базе Google Gemini.
+
+<b>Мои возможности:</b>
+• 💬 Отвечаю на любые учебные и общие вопросы
+• 🖼 <b>Анализ фото:</b> отправьте фото — прочитаю и решу задачу
+• 🎙 <b>Голосовые:</b> отправьте голосовое — прослушаю и отвечу
+• 📄 <b>Файлы:</b> анализирую PDF, TXT, код (с кнопками конспекта, карточек и теста)
+• 📅 <b>/jadval</b> — Расписание всех групп (напоминания в 07:30 и за 10 мин до пары!)
+• 🚪 <b>/xona [номер/этаж]</b> — Поиск свободных аудиторий прямо сейчас
+• 👨‍🏫 <b>/ustoz [имя]</b> — Расписание преподавателя и в какой он аудитории
+• 📊 <b>/gpa</b> — Кредитно-модульный калькулятор GPA
+• 🍅 <b>/fokus [минуты]</b> — Таймер Помодоро (25/5) для учёбы
+• 🃏 <b>/karta [тема]</b> — Карточки со скрытым ответом для экзамена
+• 🔊 <b>Озвучка и Экспорт:</b> прослушивание ответов, экспорт в <b>Word (.doc)</b> или <b>.txt</b>
+• 📝 <b>/test [тема]</b> — Интерактивная викторина (Quiz)
+• ⏰ <b>/eslat [время] [текст]</b> — Умные напоминания (напр.: <code>/eslat 15m Пара</code>)
+• 📖 <b>/wiki [тема]</b> — Быстрый поиск в Википедии
+• 📱 <b>/qr [текст]</b> — Генерация QR-кода
+• 🎭 <b>/mode</b> — Роли: Учитель, Программист, Переводчик
+• 👤 <b>/profile</b> — Личный профиль
+• ⚙️ <b>/settings</b> — Настройки (язык, уведомления, профиль)
+• 🌐 <b>/lang</b> — Сменить язык (Lotin / Кирилл / Русский)
+• 👥 <b>В группах:</b> упомяните ${groupTag} или сделайте Reply на моё сообщение
+
+<b>Текущий режим:</b> ${currentMode}`
+    : `<b>Salom, ${escapeHtml(firstName)}! 👋</b>
 
 Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 
@@ -452,9 +667,10 @@ Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 • 💬 Istalgan savolga javob beraman
 • 🖼 <b>Rasm tahlili:</b> rasm yuboring — o'qib, masalani yechib beraman
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
-• 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman
-• 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (har kuni 07:30 da eslatma!)
+• 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman (konspekt, flashcard, test tugmalari bilan)
+• 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (07:30 va darsdan 10 daq oldin eslatma!)
 • 🚪 <b>/xona [raqam/qavat]</b> — Ayni damda bo'sh xonalarni topish
+• 👨‍🏫 <b>/ustoz [ism]</b> — O'qituvchining dars jadvali va qaysi xonada ekanini topish
 • 📊 <b>/gpa</b> — Kredit-modul GPA kalkulyatori
 • 🍅 <b>/fokus [daqiqa]</b> — 25/5 Pomodoro dars taymeri
 • 🃏 <b>/karta [mavzu]</b> — Imtihon uchun yashirin javobli Flashcard
@@ -465,59 +681,50 @@ Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 • 📱 <b>/qr [matn]</b> — QR-kod yasash
 • 🎭 <b>/mode</b> — O'qituvchi, Dasturchi, Tarjimon rollari
 • 👤 <b>/profile</b> — Shaxsiy profil
+• ⚙️ <b>/settings</b> — Sozlamalar (til, bildirishnomalar, profil)
+• 🌐 <b>/lang</b> — Tilni o'zgartirish (Lotin / Кирилл / Русский)
 • 👥 <b>Guruhlarda:</b> ${groupTag} deb belgilang yoki xabarimga Reply qiling
 
 <b>Hozirgi rejim:</b> ${currentMode}`;
 
   const opts = { parse_mode: 'HTML' };
-  if (!isGroupChat(msg)) opts.reply_markup = MAIN_KEYBOARD;
+  if (!isGroupChat(msg)) opts.reply_markup = MAIN_KEYBOARDS[lang] || MAIN_KEYBOARDS.uz;
   bot.sendMessage(chatId, welcomeText, opts);
 }
 
 function sendModeSelector(chatId) {
+  const lang = getLang(chatId);
+  const modes = getModes(chatId);
   const current = getMode(chatId);
-  const keyboard = Object.entries(MODES).map(([key, info]) => ([{
+  const keyboard = Object.entries(modes).map(([key, info]) => ([{
     text: (key === current ? "✅ " : "") + info.label,
     callback_data: `set_mode:${key}`
   }]));
 
-  bot.sendMessage(chatId, `🎭 <b>Rejimni tanlang:</b>\nHozirgi rejim: ${MODES[current].label}`, {
+  bot.sendMessage(chatId, `${tr(lang, 'mode_select')} ${(modes[current] || modes.assistant).label}`, {
     parse_mode: 'HTML',
     reply_markup: { inline_keyboard: keyboard }
   });
 }
 
 function clearUserHistory(msg) {
+  const lang = getLang(msg.chat.id);
   chatHistories.delete(msg.chat.id);
-  const opts = !isGroupChat(msg) ? { reply_markup: MAIN_KEYBOARD } : {};
-  bot.sendMessage(msg.chat.id, "🧹 Suhbat tarixi tozalandi. Yangi mavzudan boshlaymiz!", opts);
+  const opts = !isGroupChat(msg) ? { reply_markup: MAIN_KEYBOARDS[lang] || MAIN_KEYBOARDS.uz } : {};
+  bot.sendMessage(msg.chat.id, tr(lang, 'cleared'), opts);
 }
 
-// Interaktiv Test / Viktorina (/test [mavzu])
-async function handleTestCommand(msg, topicArg) {
-  const chatId = msg.chat.id;
-  const topic = (topicArg || '').trim();
-
-  if (!topic) {
-    return bot.sendMessage(
-      chatId,
-      "📝 <b>Interaktiv Test (Viktorina)</b>\n\nMavzuni yozing, sizga 3 ta savoldan iborat test tuzib beraman.\n<b>Misollar:</b>\n<code>/test Fizika</code>\n<code>/test Ingliz tili A2</code>\n<code>/test O'zbekiston tarixi</code>",
-      { parse_mode: 'HTML' }
-    );
-  }
-
+// Umumiy viktorina (Quiz Poll) yuborish yordamchisi
+async function sendQuizPolls(chatId, topicLabel, prompt, isPrivateChat = true) {
+  const lang = getLang(chatId);
   bot.sendChatAction(chatId, 'typing');
-  const prompt =
-    `"${topic}" mavzusi bo'yicha 3 ta sifatli test savoli tuzib ber. ` +
-    `Faqat va faqat toza JSON massiv qaytar (boshqa matn yozma). ` +
-    `Format: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
-    `Qoidalar: question 200 belgidan oshmasin, options ro'yxatida aniq 4 ta variant bo'lsin (har biri 85 belgidan oshmasin), ` +
-    `correct_option_id 0 dan 3 gacha butun son bo'lsin, explanation 160 belgidan oshmasin (LaTeX ishlatma).`;
-
   try {
+    const sysPrompt = lang === 'ru'
+      ? "Вы — эксперт по составлению точных тестов на русском языке. Возвращайте только чистый JSON-массив."
+      : "Siz o'zbek tilida aniq test tuzuvchi mutaxassissiz. Faqat toza JSON array qaytaring.";
     const { reply } = await askGemini(
       [{ role: 'user', parts: [{ text: prompt }] }],
-      "Siz o'zbek tilida aniq test tuzuvchi mutaxassissiz. Faqat toza JSON array qaytaring.",
+      sysPrompt,
       { responseMimeType: 'application/json', temperature: 0.5 }
     );
 
@@ -527,7 +734,10 @@ async function handleTestCommand(msg, topicArg) {
       throw new Error("Test savollari shakllanmadi.");
     }
 
-    await bot.sendMessage(chatId, `📝 <b>${escapeHtml(topic)}</b> mavzusida test boshlandi:`, { parse_mode: 'HTML' });
+    const startMsg = lang === 'ru'
+      ? `📝 Тест по теме <b>${escapeHtml(topicLabel)}</b>:`
+      : `📝 <b>${escapeHtml(topicLabel)}</b> mavzusida test boshlandi:`;
+    await bot.sendMessage(chatId, startMsg, { parse_mode: 'HTML' });
 
     for (const q of questions.slice(0, 3)) {
       const questionText = cleanLatexToUnicode(String(q.question || '')).slice(0, 250);
@@ -546,39 +756,80 @@ async function handleTestCommand(msg, topicArg) {
         correct_option_id: correctId
       };
       if (explanation) pollOpts.explanation = explanation;
-      if (msg.chat.type === 'private') pollOpts.is_anonymous = false;
+      if (isPrivateChat) pollOpts.is_anonymous = false;
 
       await bot.sendPoll(chatId, questionText, options, pollOpts);
     }
   } catch (err) {
     console.error("Test tuzish xatosi:", err.message);
-    bot.sendMessage(chatId, "⚠️ Test tuzishda xatolik yuz berdi. Boshqa mavzu bilan qayta urinib ko'ring.");
+    bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "⚠️ Ошибка при создании теста. Попробуйте другую тему."
+        : "⚠️ Test tuzishda xatolik yuz berdi. Boshqa mavzu bilan qayta urinib ko'ring."
+    );
   }
+}
+
+// Interaktiv Test / Viktorina (/test [mavzu])
+async function handleTestCommand(msg, topicArg) {
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  const topic = (topicArg || '').trim();
+
+  if (!topic) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "📝 <b>Интерактивный Тест (Викторина)</b>\n\nНапишите тему, и я составлю тест из 3 вопросов.\n<b>Примеры:</b>\n<code>/test Физика</code>\n<code>/test Английский язык A2</code>\n<code>/test История Узбекистана</code>"
+        : "📝 <b>Interaktiv Test (Viktorina)</b>\n\nMavzuni yozing, sizga 3 ta savoldan iborat test tuzib beraman.\n<b>Misollar:</b>\n<code>/test Fizika</code>\n<code>/test Ingliz tili A2</code>\n<code>/test O'zbekiston tarixi</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const prompt = lang === 'ru'
+    ? `Составь 3 качественных тестовых вопроса по теме "${topic}" на русском языке. ` +
+      `Верни ТОЛЬКО чистый JSON-массив (без лишнего текста). ` +
+      `Формат: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
+      `Правила: question до 200 символов, ровно 4 варианта в options (каждый до 85 символов), correct_option_id от 0 до 3, explanation до 160 символов (без LaTeX).`
+    : `"${topic}" mavzusi bo'yicha 3 ta sifatli test savoli tuzib ber. ` +
+      `Faqat va faqat toza JSON massiv qaytar (boshqa matn yozma). ` +
+      `Format: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
+      `Qoidalar: question 200 belgidan oshmasin, options ro'yxatida aniq 4 ta variant bo'lsin (har biri 85 belgidan oshmasin), ` +
+      `correct_option_id 0 dan 3 gacha butun son bo'lsin, explanation 160 belgidan oshmasin (LaTeX ishlatma).`;
+
+  await sendQuizPolls(chatId, topic, prompt, msg.chat.type === 'private');
 }
 
 // Aqlli eslatma (/eslat <vaqt> <matn>)
 function handleReminderCommand(msg, argText) {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const input = (argText || '').trim();
 
   if (!input) {
     const list = activeReminders.get(chatId) || [];
     const activeText = list.length > 0
-      ? `\n\n<b>Faol eslatmalaringiz (${list.length} ta):</b>\n` + list.map((r, i) => `${i + 1}. ${escapeHtml(r.text)} (${r.fireAt})`).join('\n')
+      ? (lang === 'ru' ? `\n\n<b>Активные напоминания (${list.length}):</b>\n` : `\n\n<b>Faol eslatmalaringiz (${list.length} ta):</b>\n`) +
+        list.map((r, i) => `${i + 1}. ${escapeHtml(r.text)} (${r.fireAt})`).join('\n')
       : '';
 
     return bot.sendMessage(
       chatId,
-      `⏰ <b>Aqlli eslatma</b>\n\n<b>Ishlatish tartibi:</b>\n<code>/eslat 10s Choyni o'chirish</code> (soniya)\n<code>/eslat 30m Kitob o'qish</code> (daqiqa)\n<code>/eslat 2h Ingliz tili darsi</code> (soat)${activeText}`,
+      lang === 'ru'
+        ? `⏰ <b>Умное напоминание</b>\n\n<b>Как использовать:</b>\n<code>/eslat 10s Выключить чайник</code> (секунды)\n<code>/eslat 30m Почитать книгу</code> (минуты)\n<code>/eslat 2h Пара по английскому</code> (часы)${activeText}`
+        : `⏰ <b>Aqlli eslatma</b>\n\n<b>Ishlatish tartibi:</b>\n<code>/eslat 10s Choyni o'chirish</code> (soniya)\n<code>/eslat 30m Kitob o'qish</code> (daqiqa)\n<code>/eslat 2h Ingliz tili darsi</code> (soat)${activeText}`,
       { parse_mode: 'HTML' }
     );
   }
 
-  const m = input.match(/^(\d+)\s*(s|sek|soniya|m|min|minut|d|daq|daqiqa|h|soat)\s+([\s\S]+)$/i);
+  const m = input.match(/^(\d+)\s*(s|sek|soniya|сек|m|min|minut|мин|d|daq|daqiqa|h|soat|ч|час)\s+([\s\S]+)$/i);
   if (!m) {
     return bot.sendMessage(
       chatId,
-      "⚠️ Vaqt formati noto'g'ri.\nMisol: <code>/eslat 15m Dars qilish</code> (<code>s</code>=soniya, <code>m</code>=daqiqa, <code>h</code>=soat)",
+      lang === 'ru'
+        ? "⚠️ Неверный формат времени.\nПример: <code>/eslat 15m Заниматься</code> (<code>s</code>=сек, <code>m</code>=мин, <code>h</code>=час)"
+        : "⚠️ Vaqt formati noto'g'ri.\nMisol: <code>/eslat 15m Dars qilish</code> (<code>s</code>=soniya, <code>m</code>=daqiqa, <code>h</code>=soat)",
       { parse_mode: 'HTML' }
     );
   }
@@ -588,18 +839,23 @@ function handleReminderCommand(msg, argText) {
   const reminderText = m[3].trim();
 
   let multiplierMs = 60 * 1000;
-  let unitLabel = 'daqiqa';
-  if (unit.startsWith('s') && !unit.startsWith('soat')) {
+  let unitLabel = lang === 'ru' ? 'мин.' : 'daqiqa';
+  if ((unit.startsWith('s') && !unit.startsWith('soat')) || unit === 'сек') {
     multiplierMs = 1000;
-    unitLabel = 'soniya';
-  } else if (unit === 'h' || unit === 'soat') {
+    unitLabel = lang === 'ru' ? 'сек.' : 'soniya';
+  } else if (unit === 'h' || unit === 'soat' || unit.startsWith('ч')) {
     multiplierMs = 3600 * 1000;
-    unitLabel = 'soat';
+    unitLabel = lang === 'ru' ? 'ч.' : 'soat';
   }
 
   const delayMs = amount * multiplierMs;
   if (amount <= 0 || delayMs > 24 * 3600 * 1000) {
-    return bot.sendMessage(chatId, "⚠️ Vaqt 1 soniyadan 24 soatgacha bo'lishi kerak.");
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "⚠️ Время должно быть от 1 секунды до 24 часов."
+        : "⚠️ Vaqt 1 soniyadan 24 soatgacha bo'lishi kerak."
+    );
   }
 
   const fireDate = new Date(Date.now() + delayMs);
@@ -615,12 +871,20 @@ function handleReminderCommand(msg, argText) {
     const idx = curList.indexOf(item);
     if (idx !== -1) curList.splice(idx, 1);
 
-    bot.sendMessage(chatId, `⏰ <b>ESLATMA!</b>\n\n🔔 ${escapeHtml(reminderText)}`, { parse_mode: 'HTML' }).catch(() => {});
+    bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `⏰ <b>НАПОМИНАНИЕ!</b>\n\n🔔 ${escapeHtml(reminderText)}`
+        : `⏰ <b>ESLATMA!</b>\n\n🔔 ${escapeHtml(reminderText)}`,
+      { parse_mode: 'HTML' }
+    ).catch(() => {});
   }, delayMs);
 
   bot.sendMessage(
     chatId,
-    `✅ Eslatma belgilandi!\n⏳ <b>${amount} ${unitLabel}</b> dan keyin (~${fireAt}) xabar beraman:\n<i>"${escapeHtml(reminderText)}"</i>`,
+    lang === 'ru'
+      ? `✅ Напоминание установлено!\n⏳ Через <b>${amount} ${unitLabel}</b> (~${fireAt}) напомню:\n<i>"${escapeHtml(reminderText)}"</i>`
+      : `✅ Eslatma belgilandi!\n⏳ <b>${amount} ${unitLabel}</b> dan keyin (~${fireAt}) xabar beraman:\n<i>"${escapeHtml(reminderText)}"</i>`,
     { parse_mode: 'HTML' }
   );
 }
@@ -650,30 +914,42 @@ async function fetchWikiSummary(lang, query) {
 
 async function handleWikiCommand(msg, queryArg) {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const query = (queryArg || '').trim();
   const replyToId = isGroupChat(msg) ? msg.message_id : null;
 
   if (!query) {
     return bot.sendMessage(
       chatId,
-      "📖 <b>Wikipedia qidiruvi</b>\n\nMavzu nomini yozing.\nMisol: <code>/wiki Amir Temur</code> yoki <code>/wiki Kvant fizikasi</code>",
+      lang === 'ru'
+        ? "📖 <b>Поиск в Википедии</b>\n\nНапишите тему.\nПример: <code>/wiki Амир Темур</code> или <code>/wiki Квантовая физика</code>"
+        : "📖 <b>Wikipedia qidiruvi</b>\n\nMavzu nomini yozing.\nMisol: <code>/wiki Amir Temur</code> yoki <code>/wiki Kvant fizikasi</code>",
       { parse_mode: 'HTML' }
     );
   }
 
   bot.sendChatAction(chatId, 'typing');
   try {
-    let wiki = await fetchWikiSummary('uz', query);
+    let wiki = await fetchWikiSummary(lang === 'ru' ? 'ru' : 'uz', query);
     if (!wiki) wiki = await fetchWikiSummary('en', query);
 
     if (!wiki) {
-      return bot.sendMessage(chatId, `⚠️ "${escapeHtml(query)}" bo'yicha Wikipedia’da maqola topilmadi.`, { parse_mode: 'HTML' });
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? `⚠️ По запросу «${escapeHtml(query)}» статья в Википедии не найдена.`
+          : `⚠️ "${escapeHtml(query)}" bo'yicha Wikipedia’da maqola topilmadi.`,
+        { parse_mode: 'HTML' }
+      );
     }
 
     let summaryText = wiki.extract;
     try {
+      const sumPrompt = lang === 'ru'
+        ? `Кратко, понятно и красиво перескажи этот фрагмент статьи из Википедии на русском языке:\n\nЗаголовок: ${wiki.title}\nТекст: ${wiki.extract}`
+        : `Quyidagi Wikipedia maqolasi parchasini o'zbek tilida qisqa, tushunarli va chiroyli xulosa qilib ber:\n\nSarlavha: ${wiki.title}\nMatn: ${wiki.extract}`;
       const { reply } = await askGemini(
-        [{ role: 'user', parts: [{ text: `Quyidagi Wikipedia maqolasi parchasini o'zbek tilida qisqa, tushunarli va chiroyli xulosa qilib ber:\n\nSarlavha: ${wiki.title}\nMatn: ${wiki.extract}` }] }],
+        [{ role: 'user', parts: [{ text: sumPrompt }] }],
         getSystemPrompt(chatId, msg.from?.id)
       );
       summaryText = reply;
@@ -681,22 +957,26 @@ async function handleWikiCommand(msg, queryArg) {
       // Gemini band bo'lsa Wikipedia matnining o'zini chiqaramiz
     }
 
-    const fullReply = `📖 **${wiki.title}**\n\n${summaryText}\n\n🔗 Manba: ${wiki.url}`;
+    const srcLabel = lang === 'ru' ? 'Источник' : 'Manba';
+    const fullReply = `📖 **${wiki.title}**\n\n${summaryText}\n\n🔗 ${srcLabel}: ${wiki.url}`;
     await sendFormattedMessage(chatId, fullReply, replyToId);
   } catch (err) {
-    bot.sendMessage(chatId, "⚠️ Wikipedia qidiruvida xatolik: " + err.message);
+    bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка поиска в Википедии: " : "⚠️ Wikipedia qidiruvida xatolik: ") + err.message);
   }
 }
 
 // QR-kod yaratish (/qr <matn>)
 async function handleQrCommand(msg, textArg) {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const text = (textArg || '').trim();
 
   if (!text) {
     return bot.sendMessage(
       chatId,
-      "📱 <b>QR-kod yaratish</b>\n\nHavola yoki matn yozing.\nMisol: <code>/qr https://t.me</code>",
+      lang === 'ru'
+        ? "📱 <b>Создание QR-кода</b>\n\nОтправьте ссылку или текст.\nПример: <code>/qr https://t.me</code>"
+        : "📱 <b>QR-kod yaratish</b>\n\nHavola yoki matn yozing.\nMisol: <code>/qr https://t.me</code>",
       { parse_mode: 'HTML' }
     );
   }
@@ -712,67 +992,65 @@ async function handleQrCommand(msg, textArg) {
     await bot.sendPhoto(
       chatId,
       buffer,
-      { caption: `📱 QR-kod tayyor:\n${text.slice(0, 200)}` },
+      { caption: `${lang === 'ru' ? '📱 QR-код готов' : '📱 QR-kod tayyor'}:\n${text.slice(0, 200)}` },
       { filename: 'qr-code.png', contentType: 'image/png' }
     );
   } catch (err) {
-    bot.sendMessage(chatId, "⚠️ QR-kod yaratishda xatolik: " + err.message);
+    bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка создания QR-кода: " : "⚠️ QR-kod yaratishda xatolik: ") + err.message);
   }
 }
 
 // Shaxsiy profil ko'rish va sozlash
 function handleProfileCommand(msg, argText) {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const userId = msg.from?.id;
   const text = (argText || '').trim();
 
   if (!text) {
-    const existing = userProfiles.get(userId);
+    const existing = userProfiles.get(String(userId));
     const statusLine = existing
-      ? `<b>Hozirgi profilingiz:</b>\n<i>${escapeHtml(existing)}</i>`
-      : "Hozircha profil kiritilmagan.";
+      ? `<b>${lang === 'ru' ? 'Ваш текущий профиль:' : 'Hozirgi profilingiz:'}</b>\n<i>${escapeHtml(existing)}</i>`
+      : (lang === 'ru' ? "Профиль пока не настроен." : "Hozircha profil kiritilmagan.");
     return bot.sendMessage(
       chatId,
-      `👤 <b>Shaxsiy profil</b>\n\n${statusLine}\n\n<b>Sozlash uchun yozing:</b>\n<code>/profile Ismim Azizbek, 11-sinf o'quvchisiman, fizika va dasturlashga qiziqaman</code>\n\nO'chirish uchun: <code>/profile clear</code>`,
+      lang === 'ru'
+        ? `👤 <b>Личный профиль</b>\n\n${statusLine}\n\n<b>Чтобы настроить, напишите:</b>\n<code>/profile Меня зовут Тимур, студент 2 курса, изучаю программирование</code>\n\nДля удаления: <code>/profile clear</code>`
+        : `👤 <b>Shaxsiy profil</b>\n\n${statusLine}\n\n<b>Sozlash uchun yozing:</b>\n<code>/profile Ismim Azizbek, 2-kurs talabasiman, fizika va dasturlashga qiziqaman</code>\n\nO'chirish uchun: <code>/profile clear</code>`,
       { parse_mode: 'HTML' }
     );
   }
 
   if (text.toLowerCase() === 'clear') {
-    userProfiles.delete(userId);
-    return bot.sendMessage(chatId, "🧹 Shaxsiy profilingiz o'chirildi.");
+    userProfiles.delete(String(userId));
+    saveUserProfiles();
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru' ? "🧹 Ваш личный профиль удалён." : "🧹 Shaxsiy profilingiz o'chirildi."
+    );
   }
 
-  userProfiles.set(userId, text);
-  bot.sendMessage(chatId, `✅ Profilingiz saqlandi!\nEndi barcha javoblarni shunga moslashtirib beraman.`, { parse_mode: 'HTML' });
+  userProfiles.set(String(userId), text);
+  saveUserProfiles();
+  bot.sendMessage(
+    chatId,
+    lang === 'ru'
+      ? `✅ Профиль сохранён!\nТеперь буду адаптировать все ответы под вас.`
+      : `✅ Profilingiz saqlandi!\nEndi barcha javoblarni shunga moslashtirib beraman.`,
+    { parse_mode: 'HTML' }
+  );
 }
 
 // ==================== DARS JADVALI MODULI ====================
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-const DAY_LABELS_UZ = {
-  Monday: 'Dushanba',
-  Tuesday: 'Seshanba',
-  Wednesday: 'Chorshanba',
-  Thursday: 'Payshanba',
-  Friday: 'Juma',
-  Saturday: 'Shanba',
-  Sunday: 'Yakshanba'
-};
-const DAY_SHORT_UZ = {
-  Monday: 'Du',
-  Tuesday: 'Se',
-  Wednesday: 'Cho',
-  Thursday: 'Pa',
-  Friday: 'Ju'
-};
 
 const SCHEDULE_CATEGORIES = [
-  { key: 'yuris', label: '⚖️ Yurisprudensiya', match: /yuris|юрисп/i },
-  { key: 'iqt', label: '📊 Iqtisodiyot & Turizm', match: /iqtisod|эконом|turizm|туризм/i },
-  { key: 'it', label: '💻 IT & Kiberxavfsizlik', match: /axborot|sun'iy|кибер|искусств/i },
-  { key: 'arx', label: '🏛 Arxitektura', match: /arxitekt|архитект/i },
-  { key: 'lang', label: '🌐 Tillar (EN/AR/ZH/RU)', match: /english|arab|xitoy|русск/i },
-  { key: 'other', label: '📰 Jurnalistika & Pedagogika', match: /jurnalist|boshlang/i }
+  { key: 'yuris', label: '⚖️ Yurisprudensiya', labelRu: '⚖️ Юриспруденция', match: /yuris|юрисп/i },
+  { key: 'iqt', label: '📊 Iqtisodiyot & Turizm', labelRu: '📊 Экономика и Туризм', match: /iqtisod|эконом|turizm|туризм/i },
+  { key: 'it', label: '💻 IT & Kiberxavfsizlik', labelRu: '💻 IT и Кибербезопасность', match: /axborot|sun'iy|кибер|искусств/i },
+  { key: 'arx', label: '🏛 Arxitektura', labelRu: '🏛 Архитектура', match: /arxitekt|архитект/i },
+  { key: 'lang', label: '🌐 Tillar (EN/AR/ZH/RU)', labelRu: '🌐 Языки (EN/AR/ZH/RU)', match: /english|arab|xitoy|русск/i },
+  { key: 'other', label: '📰 Jurnalistika & Pedagogika', labelRu: '📰 Журналистика и Педагогика', match: /jurnalist|boshlang/i }
 ];
 
 function loadSchedulePrefs() {
@@ -829,27 +1107,31 @@ function getTomorrowDay(todayWeekday) {
   return idx === -1 ? 'Monday' : order[(idx + 1) % 7];
 }
 
-function formatDayScheduleText(groupName, dayName, isMorningNotice = false) {
+function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang = 'uz') {
   const groupData = SCHEDULES[groupName];
-  if (!groupData) return "⚠️ Guruh topilmadi.";
+  if (!groupData) return lang === 'ru' ? "⚠️ Группа не найдена." : "⚠️ Guruh topilmadi.";
 
-  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+  const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
   const lessons = groupData[dayName] || [];
   const headerPrefix = isMorningNotice
-    ? `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`
-    : `📅 <b>Dars jadvali</b>`;
+    ? (lang === 'ru' ? `🌅 <b>Доброе утро! Ваше расписание на сегодня</b>` : `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`)
+    : (lang === 'ru' ? `📅 <b>Расписание занятий</b>` : `📅 <b>Dars jadvali</b>`);
 
-  let text = `${headerPrefix}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayUz}</b>\n\n`;
+  let text = lang === 'ru'
+    ? `${headerPrefix}\n🎓 Группа: <b>${escapeHtml(groupName)}</b>\n📆 День: <b>${dayLabel}</b>\n\n`
+    : `${headerPrefix}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayLabel}</b>\n\n`;
 
   if (lessons.length === 0) {
-    text += `🎉 <b>${dayUz}</b> kuni darslar yo'q (dam olish / mustaqil kun).`;
+    text += lang === 'ru'
+      ? `🎉 В <b>${dayLabel}</b> пар нет (выходной / самостоятельный день).`
+      : `🎉 <b>${dayLabel}</b> kuni darslar yo'q (dam olish / mustaqil kun).`;
     return text;
   }
 
   lessons.forEach((item, i) => {
     const typeTag = item.type ? ` <i>(${escapeHtml(item.type)})</i>` : '';
-    const roomLine = item.room ? `\n   🚪 Xona: <b>${escapeHtml(item.room)}</b>` : '';
-    const teacherLine = item.teacher ? `\n   👨‍🏫 Ustoz: ${escapeHtml(item.teacher)}` : '';
+    const roomLine = item.room ? `\n   🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(item.room)}</b>` : '';
+    const teacherLine = item.teacher ? `\n   👨‍🏫 ${lang === 'ru' ? 'Препод.' : 'Ustoz'}: ${escapeHtml(item.teacher)}` : '';
     text += `${i + 1}. ⏰ <b>${escapeHtml(item.time)}</b>\n   📚 <b>${escapeHtml(item.subject)}</b>${typeTag}${teacherLine}${roomLine}\n\n`;
   });
 
@@ -857,43 +1139,59 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false) {
 }
 
 function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
+  const lang = getLang(chatId);
   const pref = userSchedulePrefs.get(String(chatId)) || {};
   const notifyOn = pref.notify !== false;
+  const beforeOn = pref.beforeLesson === true;
   const { weekday } = getTashkentTimeInfo();
   const tomorrow = getTomorrowDay(weekday);
+  const dayShortMap = DAY_SHORT[lang] || DAY_SHORT.uz;
 
   const dayButtons = WEEKDAYS.map((day) => ({
-    text: (day === activeDay ? '• ' : '') + DAY_SHORT_UZ[day],
+    text: (day === activeDay ? '• ' : '') + dayShortMap[day],
     callback_data: `sch:d:${groupIdx}:${day}`
   }));
 
   return {
     inline_keyboard: [
       [
-        { text: '📅 Bugun', callback_data: `sch:d:${groupIdx}:${weekday}` },
-        { text: '⏭ Ertaga', callback_data: `sch:d:${groupIdx}:${tomorrow}` }
+        { text: lang === 'ru' ? '📅 Сегодня' : '📅 Bugun', callback_data: `sch:d:${groupIdx}:${weekday}` },
+        { text: lang === 'ru' ? '⏭ Завтра' : '⏭ Ertaga', callback_data: `sch:d:${groupIdx}:${tomorrow}` }
       ],
       dayButtons,
       [
-        { text: notifyOn ? '🔔 07:30 Eslatma: Yoqilgan' : "🔕 07:30 Eslatma: O'chirilgan", callback_data: `sch:n:${groupIdx}` }
+        {
+          text: lang === 'ru'
+            ? (notifyOn ? '🔔 07:30 Расписание: Вкл' : '🔕 07:30 Расписание: Выкл')
+            : (notifyOn ? '🔔 07:30 Jadval: Yoqilgan' : "🔕 07:30 Jadval: O'chirilgan"),
+          callback_data: `sch:n:${groupIdx}`
+        }
       ],
       [
-        { text: "🔄 Guruhni o'zgartirish", callback_data: 'sch:cats' }
+        {
+          text: lang === 'ru'
+            ? (beforeOn ? '⏰ За 10 мин до пары: Вкл' : '⏱ За 10 мин до пары: Выкл')
+            : (beforeOn ? '⏰ Darsdan 10 daq oldin: Yoqilgan' : "⏱ Darsdan 10 daq oldin: O'chirilgan"),
+          callback_data: `sch:b:${groupIdx}`
+        }
+      ],
+      [
+        { text: lang === 'ru' ? '🔄 Сменить группу' : "🔄 Guruhni o'zgartirish", callback_data: 'sch:cats' }
       ]
     ]
   };
 }
 
-function buildCategoryKeyboard() {
+function buildCategoryKeyboard(lang = 'uz') {
   const rows = [];
   for (let i = 0; i < SCHEDULE_CATEGORIES.length; i += 2) {
     const row = [{
-      text: SCHEDULE_CATEGORIES[i].label,
+      text: lang === 'ru' ? SCHEDULE_CATEGORIES[i].labelRu : SCHEDULE_CATEGORIES[i].label,
       callback_data: `sch:c:${i}`
     }];
     if (SCHEDULE_CATEGORIES[i + 1]) {
       row.push({
-        text: SCHEDULE_CATEGORIES[i + 1].label,
+        text: lang === 'ru' ? SCHEDULE_CATEGORIES[i + 1].labelRu : SCHEDULE_CATEGORIES[i + 1].label,
         callback_data: `sch:c:${i + 1}`
       });
     }
@@ -902,7 +1200,7 @@ function buildCategoryKeyboard() {
   return { inline_keyboard: rows };
 }
 
-function buildGroupsInCategoryKeyboard(catIdx) {
+function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz') {
   const cat = SCHEDULE_CATEGORIES[catIdx];
   const matched = [];
   GROUP_NAMES.forEach((name, idx) => {
@@ -925,12 +1223,13 @@ function buildGroupsInCategoryKeyboard(catIdx) {
     }
     rows.push(row);
   }
-  rows.push([{ text: '⬅️ Yo‘nalishlarga qaytish', callback_data: 'sch:cats' }]);
+  rows.push([{ text: lang === 'ru' ? '⬅️ Назад к направлениям' : '⬅️ Yo‘nalishlarga qaytish', callback_data: 'sch:cats' }]);
   return { inline_keyboard: rows };
 }
 
 function handleScheduleCommand(msg, queryArg = '') {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const search = (queryArg || '').trim().toLowerCase();
 
   if (search) {
@@ -942,11 +1241,11 @@ function handleScheduleCommand(msg, queryArg = '') {
     if (matches.length === 1) {
       const idx = matches[0].idx;
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      userSchedulePrefs.set(String(chatId), { groupIdx: idx, notify: existing.notify !== false });
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: idx, notify: existing.notify !== false });
       saveSchedulePrefs();
 
       const { weekday } = getTashkentTimeInfo();
-      return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[idx], weekday), {
+      return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[idx], weekday, false, lang), {
         parse_mode: 'HTML',
         reply_markup: buildScheduleKeyboard(chatId, idx, weekday)
       });
@@ -957,21 +1256,29 @@ function handleScheduleCommand(msg, queryArg = '') {
         text: m.name,
         callback_data: `sch:g:${m.idx}`
       }]));
-      return bot.sendMessage(chatId, "🔍 Bir nechta guruh topildi, o'zingiznikini tanlang:", {
-        reply_markup: { inline_keyboard: rows }
-      });
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru' ? "🔍 Найдено несколько групп, выберите свою:" : "🔍 Bir nechta guruh topildi, o'zingiznikini tanlang:",
+        { reply_markup: { inline_keyboard: rows } }
+      );
     }
 
-    return bot.sendMessage(chatId, `⚠️ "${escapeHtml(queryArg)}" bo'yicha guruh topilmadi. Ro'yxatdan tanlang:`, {
-      parse_mode: 'HTML',
-      reply_markup: buildCategoryKeyboard()
-    });
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `⚠️ Группа по запросу «${escapeHtml(queryArg)}» не найдена. Выберите из списка:`
+        : `⚠️ "${escapeHtml(queryArg)}" bo'yicha guruh topilmadi. Ro'yxatdan tanlang:`,
+      {
+        parse_mode: 'HTML',
+        reply_markup: buildCategoryKeyboard(lang)
+      }
+    );
   }
 
   const pref = userSchedulePrefs.get(String(chatId));
   if (pref && Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]) {
     const { weekday } = getTashkentTimeInfo();
-    return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[pref.groupIdx], weekday), {
+    return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[pref.groupIdx], weekday, false, lang), {
       parse_mode: 'HTML',
       reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
     });
@@ -979,17 +1286,40 @@ function handleScheduleCommand(msg, queryArg = '') {
 
   return bot.sendMessage(
     chatId,
-    "📅 <b>Dars jadvali</b>\n\nO'z yo'nalishingiz va guruhingizni tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
-    { parse_mode: 'HTML', reply_markup: buildCategoryKeyboard() }
+    lang === 'ru'
+      ? "📅 <b>Расписание занятий</b>\n\nВыберите ваше направление и группу (или найдите через <code>/jadval 26-01</code>):"
+      : "📅 <b>Dars jadvali</b>\n\nO'z yo'nalishingiz va guruhingizni tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
+    { parse_mode: 'HTML', reply_markup: buildCategoryKeyboard(lang) }
   );
 }
 
-// Har kuni ertalab soat 07:30 da (Toshkent vaqti) dars jadvalini yuborish
+function getMinus10Time(startTimeStr) {
+  const m = String(startTimeStr || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const totalMins = parseInt(m[1], 10) * 60 + parseInt(m[2], 10) - 10;
+  if (totalMins < 0) return null;
+  const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+  const mm = String(totalMins % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+// Har kuni 07:30 da tonggi jadval + darsdan 10 daqiqa oldin eslatma (Toshkent vaqti)
 let lastMorningSentDate = '';
+let lastPreLessonDate = '';
+const sentPreLessonKeys = new Set();
+
 setInterval(async () => {
   try {
-    const { weekday, dateStr, hour, minute } = getTashkentTimeInfo();
-    if (hour === '07' && minute === '30' && WEEKDAYS.includes(weekday) && lastMorningSentDate !== dateStr) {
+    const { weekday, dateStr, hour, minute, hhmm } = getTashkentTimeInfo();
+    if (!WEEKDAYS.includes(weekday)) return;
+
+    if (lastPreLessonDate !== dateStr) {
+      lastPreLessonDate = dateStr;
+      sentPreLessonKeys.clear();
+    }
+
+    // 1. 07:30 kunlik jadval
+    if (hour === '07' && minute === '30' && lastMorningSentDate !== dateStr) {
       lastMorningSentDate = dateStr;
       console.log(`🌅 07:30 tonggi dars jadvali tarqatilmoqda (${dateStr}, ${weekday})...`);
 
@@ -998,12 +1328,48 @@ setInterval(async () => {
         const groupName = GROUP_NAMES[pref.groupIdx];
         if (!groupName) continue;
 
-        const text = formatDayScheduleText(groupName, weekday, true);
+        const lang = getLang(chatId);
+        const text = formatDayScheduleText(groupName, weekday, true, lang);
         await bot.sendMessage(chatId, text, {
           parse_mode: 'HTML',
           reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
         }).catch((err) => {
           console.warn(`07:30 eslatma xatosi (${chatId}):`, err.message);
+        });
+      }
+    }
+
+    // 2. Dars boshlanishidan 10 daqiqa oldin eslatma
+    for (const [chatId, pref] of userSchedulePrefs.entries()) {
+      if (pref.beforeLesson !== true) continue;
+      const groupName = GROUP_NAMES[pref.groupIdx];
+      if (!groupName) continue;
+
+      const lang = getLang(chatId);
+      const lessons = SCHEDULES[groupName]?.[weekday] || [];
+      for (const lesson of lessons) {
+        const startPart = String(lesson.time || '').split('-')[0].trim();
+        const alertTime = getMinus10Time(startPart);
+        if (alertTime !== hhmm) continue;
+
+        const key = `${dateStr}:${chatId}:${lesson.time}`;
+        if (sentPreLessonKeys.has(key)) continue;
+        sentPreLessonKeys.add(key);
+
+        const roomText = lesson.room ? `\n🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(lesson.room)}</b>` : '';
+        const teacherText = lesson.teacher ? `\n👨‍🏫 ${lang === 'ru' ? 'Препод.' : 'Ustoz'}: ${escapeHtml(lesson.teacher)}` : '';
+        const msgText = lang === 'ru'
+          ? `⏰ <b>Пара через 10 минут!</b> (<code>${escapeHtml(groupName)}</code>)\n\n` +
+            `📚 <b>${escapeHtml(lesson.subject)}</b>` +
+            `${teacherText}${roomText}\n` +
+            `🕒 Время: <b>${escapeHtml(lesson.time)}</b>`
+          : `⏰ <b>10 daqiqadan keyin dars!</b> (<code>${escapeHtml(groupName)}</code>)\n\n` +
+            `📚 <b>${escapeHtml(lesson.subject)}</b>` +
+            `${teacherText}${roomText}\n` +
+            `🕒 Vaqt: <b>${escapeHtml(lesson.time)}</b>`;
+
+        await bot.sendMessage(chatId, msgText, { parse_mode: 'HTML' }).catch((err) => {
+          console.warn(`Pre-lesson eslatma xatosi (${chatId}):`, err.message);
         });
       }
     }
@@ -1023,7 +1389,13 @@ function checkRateLimit(userId, chatId) {
   if (prev && now - prev.ts < AI_COOLDOWN_MS) {
     if (!prev.warned) {
       prev.warned = true;
-      bot.sendMessage(chatId, "⏳ Iltimos, biroz sekinroq — xabarlar orasida 2–3 soniya kuting.").catch(() => {});
+      const lang = getLang(chatId);
+      bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? "⏳ Пожалуйста, помедленнее — подождите 2–3 секунды между сообщениями."
+          : "⏳ Iltimos, biroz sekinroq — xabarlar orasida 2–3 soniya kuting."
+      ).catch(() => {});
     }
     return false;
   }
@@ -1075,44 +1447,46 @@ function getBusyRoomsMap(dayName, slot) {
   return busy;
 }
 
-function getFreeUntilLabel(room, dayName, currentSlot) {
+function getFreeUntilLabel(room, dayName, currentSlot, lang = 'uz') {
   const idx = TIME_SLOTS.indexOf(currentSlot);
   if (idx === -1) return '';
   for (let i = idx + 1; i < TIME_SLOTS.length; i++) {
     const nextSlot = TIME_SLOTS[i];
     const nextBusy = getBusyRoomsMap(dayName, nextSlot);
     if (nextBusy.has(room)) {
-      return ` (${nextSlot.split('-')[0]} gacha)`;
+      const startT = nextSlot.split('-')[0];
+      return lang === 'ru' ? ` (до ${startT})` : ` (${startT} gacha)`;
     }
   }
-  return ' (oxirigacha)';
+  return lang === 'ru' ? ' (свободна до конца дня)' : ' (kun oxirigacha bo‘sh)';
 }
 
-const FLOOR_INFO = {
-  1: 'Dars xonalari va Rektorat',
-  2: 'Dars xonalari va Atrium',
-  3: 'Faqat dars xonalari',
-  4: 'Faqat dars xonalari',
-  5: 'Faqat dars xonalari'
-};
-
-function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free') {
+function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz') {
   const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
   const slot = TIME_SLOTS[safeSlotIdx];
   const paraIndex = safeSlotIdx + 1;
   const { weekday: todayWeekday, hhmm } = getTashkentTimeInfo();
-  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+  const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
+  const floorDescMap = FLOOR_INFO[lang] || FLOOR_INFO.uz;
 
   if (!WEEKDAYS.includes(dayName)) {
-    return `🚪 <b>Xonalar holati</b>\n\nBugun (${dayUz}) darslar yo'q (dam olish kuni).\n\n<i>⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
+    return lang === 'ru'
+      ? `🚪 <b>Статус аудиторий</b>\n\nСегодня (${dayLabel}) пар нет (выходной день).\n\n<i>⚠️ Примечание: список составлен по расписанию, перед походом проверьте аудиторию на месте.</i>`
+      : `🚪 <b>Xonalar holati</b>\n\nBugun (${dayLabel}) darslar yo'q (dam olish kuni).\n\n<i>⚠️ Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
   }
 
   const { slot: currentSlot, status } = getActiveOrNextSlot(hhmm);
   const isViewingNow = (dayName === todayWeekday && slot === currentSlot && status === 'now');
-  const nowBadge = isViewingNow ? ' 🟢 <i>(hozir dars ketmoqda)</i>' : '';
+  const nowBadge = isViewingNow
+    ? (lang === 'ru' ? ' 🟢 <i>(сейчас идёт пара)</i>' : ' 🟢 <i>(hozir dars ketmoqda)</i>')
+    : '';
 
   const busy = getBusyRoomsMap(dayName, slot);
-  const floorTitle = floorFilter ? `${floorFilter}-qavat (${FLOOR_INFO[floorFilter] || 'Dars xonalari'})` : 'Barcha qavatlar (1–5)';
+  const floorTitle = floorFilter
+    ? (lang === 'ru'
+        ? `${floorFilter}-й этаж (${floorDescMap[floorFilter] || 'Учебные аудитории'})`
+        : `${floorFilter}-qavat (${floorDescMap[floorFilter] || 'Dars xonalari'})`)
+    : (lang === 'ru' ? 'Все этажи (1–5)' : 'Barcha qavatlar (1–5)');
 
   if (viewMode === 'busy') {
     const busyRooms = ALL_ROOMS.filter((r) => {
@@ -1121,16 +1495,22 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
       return true;
     });
 
-    let text = `🔴 <b>Band xonalar — ${floorTitle}</b>\n📆 <b>${dayUz}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
+    let text = lang === 'ru'
+      ? `🔴 <b>Занятые аудитории — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
+      : `🔴 <b>Band xonalar — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
     if (busyRooms.length === 0) {
-      text += `✅ Bu vaqtda <b>${floorTitle}</b> bo'yicha band xona yo'q.\n`;
+      text += lang === 'ru'
+        ? `✅ В это время на <b>${floorTitle}</b> занятых аудиторий нет.\n`
+        : `✅ Bu vaqtda <b>${floorTitle}</b> bo'yicha band xona yo'q.\n`;
     } else {
       for (const r of busyRooms) {
         const info = busy.get(r);
         text += `• <code>${r}</code> — <b>${escapeHtml(info.group)}</b> <i>(${escapeHtml(info.subject)})</i>\n`;
       }
     }
-    text += `\n<i>💡 Aniq xonani tekshirish: <code>/xona 210</code></i>`;
+    text += lang === 'ru'
+      ? `\n<i>💡 Проверить конкретную аудиторию: <code>/xona 210</code></i>`
+      : `\n<i>💡 Aniq xonani tekshirish: <code>/xona 210</code></i>`;
     return text;
   }
 
@@ -1140,35 +1520,44 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
     return true;
   });
 
-  let text = `🟢 <b>Bo'sh xonalar — ${floorTitle}</b>\n📆 <b>${dayUz}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
+  let text = lang === 'ru'
+    ? `🟢 <b>Свободные аудитории — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
+    : `🟢 <b>Bo'sh xonalar — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
 
   if (freeRooms.length === 0) {
-    text += `😔 Bu vaqtda <b>${floorTitle}</b> bo'yicha bo'sh xona topilmadi.\n`;
+    text += lang === 'ru'
+      ? `😔 В это время на <b>${floorTitle}</b> свободных аудиторий не найдено.\n`
+      : `😔 Bu vaqtda <b>${floorTitle}</b> bo'yicha bo'sh xona topilmadi.\n`;
   } else {
     const byFloor = {};
     for (const r of freeRooms) {
       const fl = Math.floor(Number(r) / 100);
       if (!byFloor[fl]) byFloor[fl] = [];
-      const until = floorFilter ? getFreeUntilLabel(r, dayName, slot) : '';
+      const until = floorFilter ? getFreeUntilLabel(r, dayName, slot, lang) : '';
       byFloor[fl].push(`<code>${r}</code>${until}`);
     }
     for (const fl of Object.keys(byFloor).sort()) {
       const flNum = Number(fl);
-      const desc = FLOOR_INFO[flNum] ? ` <i>(${FLOOR_INFO[flNum]})</i>` : '';
-      text += `🏢 <b>${fl}-qavat</b>${desc}:\n   ${byFloor[fl].join(', ')}\n`;
+      const desc = floorDescMap[flNum] ? ` <i>(${floorDescMap[flNum]})</i>` : '';
+      text += lang === 'ru'
+        ? `🏢 <b>${fl}-й этаж</b>${desc}:\n   ${byFloor[fl].join(', ')}\n`
+        : `🏢 <b>${fl}-qavat</b>${desc}:\n   ${byFloor[fl].join(', ')}\n`;
     }
   }
 
-  text += `\n🍽 <b>-1-qavat:</b> Oshxona\n💡 <i>Xona jadvalini ko'rish:</i> <code>/xona 210</code>\n⚠️ <i>Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
+  text += lang === 'ru'
+    ? `\n🍽 <b>-1-й этаж:</b> Столовая\n💡 <i>Расписание аудитории:</i> <code>/xona 210</code>\n⚠️ <i>Примечание: список составлен по расписанию, перед походом проверьте аудиторию на месте.</i>`
+    : `\n🍽 <b>-1-qavat:</b> Oshxona\n💡 <i>Xona jadvalini ko'rish:</i> <code>/xona 210</code>\n⚠️ <i>Eslatma: Bu ro'yxat dars jadvali asosida tuzilgan, borishdan oldin xonani ko'zdan kechiring.</i>`;
   return text;
 }
 
-function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'free') {
+function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz') {
   const flVal = floorFilter || 0;
   const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
+  const dayShortMap = DAY_SHORT[lang] || DAY_SHORT.uz;
 
   const dayBtns = WEEKDAYS.map((d) => ({
-    text: (d === dayName ? '• ' : '') + DAY_SHORT_UZ[d],
+    text: (d === dayName ? '• ' : '') + dayShortMap[d],
     callback_data: `rm:${d}:${safeSlotIdx}:${flVal}:${viewMode}`
   }));
 
@@ -1178,12 +1567,14 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
   }));
 
   const floorBtns = [1, 2, 3, 4, 5].map((fl) => ({
-    text: (floorFilter === fl ? '• ' : '') + `${fl}-qv`,
+    text: (floorFilter === fl ? '• ' : '') + (lang === 'ru' ? `${fl}-эт` : `${fl}-qv`),
     callback_data: `rm:${dayName}:${safeSlotIdx}:${fl}:${viewMode}`
   }));
 
   const nextMode = viewMode === 'free' ? 'busy' : 'free';
-  const modeBtnText = viewMode === 'free' ? '🔴 Band xonalarni ko‘rish' : '🟢 Bo‘sh xonalarni ko‘rish';
+  const modeBtnText = lang === 'ru'
+    ? (viewMode === 'free' ? '🔴 Занятые аудитории' : '🟢 Свободные аудитории')
+    : (viewMode === 'free' ? '🔴 Band xonalarni ko‘rish' : '🟢 Bo‘sh xonalarni ko‘rish');
 
   return {
     inline_keyboard: [
@@ -1191,16 +1582,16 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
       slotBtns,
       floorBtns,
       [
-        { text: (flVal === 0 ? '• ' : '') + '🌐 Barcha qavatlar', callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}` },
+        { text: (flVal === 0 ? '• ' : '') + (lang === 'ru' ? '🌐 Все этажи' : '🌐 Barcha qavatlar'), callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}` },
         { text: modeBtnText, callback_data: `rm:${dayName}:${safeSlotIdx}:${flVal}:${nextMode}` }
       ]
     ]
   };
 }
 
-function formatSingleRoomInfo(roomNum, dayName) {
+function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
   const { hhmm } = getTashkentTimeInfo();
-  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+  const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
   const { slot: curSlot, status } = getActiveOrNextSlot(hhmm);
 
   const daySchedule = [];
@@ -1209,34 +1600,47 @@ function formatSingleRoomInfo(roomNum, dayName) {
     daySchedule.push({ time: s, info: busy.get(roomNum) || null });
   }
 
-  let text = `🚪 <b>${escapeHtml(roomNum)}-xona holati (${dayUz})</b>\n\n`;
+  let text = lang === 'ru'
+    ? `🚪 <b>Статус аудитории ${escapeHtml(roomNum)} (${dayLabel})</b>\n\n`
+    : `🚪 <b>${escapeHtml(roomNum)}-xona holati (${dayLabel})</b>\n\n`;
 
   if (!WEEKDAYS.includes(dayName)) {
-    text += `✅ Bugun dam olish kuni — xona jadval bo'yicha bo'sh.\n`;
+    text += lang === 'ru'
+      ? `✅ Сегодня выходной — по расписанию аудитория свободна.\n`
+      : `✅ Bugun dam olish kuni — xona jadval bo'yicha bo'sh.\n`;
   } else {
     const nowEntry = daySchedule.find((x) => x.time === curSlot);
     if (status === 'now') {
-      text += nowEntry?.info
-        ? `🔴 <b>Hozir (${curSlot}) BAND:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
-        : `🟢 <b>Hozir (${curSlot}) BO'SH!</b>\n\n`;
+      if (lang === 'ru') {
+        text += nowEntry?.info
+          ? `🔴 <b>Сейчас (${curSlot}) ЗАНЯТА:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
+          : `🟢 <b>Сейчас (${curSlot}) СВОБОДНА!</b>\n\n`;
+      } else {
+        text += nowEntry?.info
+          ? `🔴 <b>Hozir (${curSlot}) BAND:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
+          : `🟢 <b>Hozir (${curSlot}) BO'SH!</b>\n\n`;
+      }
     }
-    text += `<b>Kunlik jadvali:</b>\n`;
+    text += lang === 'ru' ? `<b>Расписание на день:</b>\n` : `<b>Kunlik jadvali:</b>\n`;
     for (const item of daySchedule) {
       if (item.info) {
         const t = item.info.teacher ? ` — ${escapeHtml(item.info.teacher)}` : '';
         text += `🔴 ${item.time}: <b>${escapeHtml(item.info.group)}</b> (${escapeHtml(item.info.subject)}${t})\n`;
       } else {
-        text += `🟢 ${item.time}: <i>Bo'sh</i>\n`;
+        text += `🟢 ${item.time}: <i>${lang === 'ru' ? 'Свободна' : "Bo'sh"}</i>\n`;
       }
     }
   }
 
-  text += `\n<i>⚠️ Eslatma: Bu xona dars jadvali bo'yicha ko'rsatilmoqda, borishdan oldin yana bir bor tekshirib ko'ring.</i>`;
+  text += lang === 'ru'
+    ? `\n<i>⚠️ Примечание: данные приведены по расписанию, перед походом проверьте аудиторию на месте.</i>`
+    : `\n<i>⚠️ Eslatma: Bu xona dars jadvali bo'yicha ko'rsatilmoqda, borishdan oldin yana bir bor tekshirib ko'ring.</i>`;
   return text;
 }
 
 function handleRoomCommand(msg, argText = '') {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const arg = (argText || '').trim();
   const { weekday, hhmm } = getTashkentTimeInfo();
   const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
@@ -1244,29 +1648,29 @@ function handleRoomCommand(msg, argText = '') {
   const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
 
   if (arg) {
-    const floorMatch = arg.match(/^([1-5])(?:-?\s*qavat)?$/i);
+    const floorMatch = arg.match(/^([1-5])(?:-?\s*(?:qavat|эт|этаж))?$/i);
     if (floorMatch) {
       const fl = parseInt(floorMatch[1], 10);
-      return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free'), {
+      return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free', lang), {
         parse_mode: 'HTML',
-        reply_markup: buildRoomKeyboard(activeDay, slotIdx, fl, 'free')
+        reply_markup: buildRoomKeyboard(activeDay, slotIdx, fl, 'free', lang)
       });
     }
 
     if (/^\d{2,4}$/.test(arg) || /^library$/i.test(arg)) {
       const normalizedRoom = /^library$/i.test(arg) ? 'Library' : arg;
-      return bot.sendMessage(chatId, formatSingleRoomInfo(normalizedRoom, activeDay), {
+      return bot.sendMessage(chatId, formatSingleRoomInfo(normalizedRoom, activeDay, lang), {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[{ text: '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slotIdx}:0:free` }]]
+          inline_keyboard: [[{ text: lang === 'ru' ? '🚪 Все свободные аудитории' : '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slotIdx}:0:free` }]]
         }
       });
     }
   }
 
-  return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, null, 'free'), {
+  return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, null, 'free', lang), {
     parse_mode: 'HTML',
-    reply_markup: buildRoomKeyboard(activeDay, slotIdx, null, 'free')
+    reply_markup: buildRoomKeyboard(activeDay, slotIdx, null, 'free', lang)
   });
 }
 
@@ -1291,15 +1695,21 @@ function scoreTo5Scale(score) {
 
 function handleGpaCommand(msg, argText = '') {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const input = (argText || '').trim();
 
   if (!input) {
     return bot.sendMessage(
       chatId,
-      `📊 <b>GPA Kalkulyatori</b>\n\n` +
-      `Har bir fan uchun <code>kredit:ball</code> ko'rinishida yozing:\n\n` +
-      `<b>Misol (100 ballik tizim):</b>\n<code>/gpa 4:88, 6:76, 4:92, 2:85</code>\n\n` +
-      `<b>Misol (5 ballik baho):</b>\n<code>/gpa 4:5, 6:4, 4:5</code>`,
+      lang === 'ru'
+        ? `📊 <b>Калькулятор GPA</b>\n\n` +
+          `Введите для каждого предмета <code>кредит:балл</code>:\n\n` +
+          `<b>Пример (100-балльная система):</b>\n<code>/gpa 4:88, 6:76, 4:92, 2:85</code>\n\n` +
+          `<b>Пример (5-балльная оценка):</b>\n<code>/gpa 4:5, 6:4, 4:5</code>`
+        : `📊 <b>GPA Kalkulyatori</b>\n\n` +
+          `Har bir fan uchun <code>kredit:ball</code> ko'rinishida yozing:\n\n` +
+          `<b>Misol (100 ballik tizim):</b>\n<code>/gpa 4:88, 6:76, 4:92, 2:85</code>\n\n` +
+          `<b>Misol (5 ballik baho):</b>\n<code>/gpa 4:5, 6:4, 4:5</code>`,
       { parse_mode: 'HTML' }
     );
   }
@@ -1320,7 +1730,9 @@ function handleGpaCommand(msg, argText = '') {
   if (items.length === 0) {
     return bot.sendMessage(
       chatId,
-      "⚠️ Format noto'g'ri. Misol: <code>/gpa 4:88, 6:76, 4:92</code>",
+      lang === 'ru'
+        ? "⚠️ Неверный формат. Пример: <code>/gpa 4:88, 6:76, 4:92</code>"
+        : "⚠️ Format noto'g'ri. Misol: <code>/gpa 4:88, 6:76, 4:92</code>",
       { parse_mode: 'HTML' }
     );
   }
@@ -1348,12 +1760,20 @@ function handleGpaCommand(msg, argText = '') {
   const avg4 = (sum4 / totalCredits).toFixed(2);
   const avg100 = isFiveScale ? null : (sum100 / totalCredits).toFixed(1);
 
-  let text = `📊 <b>GPA Hisoblash Natijasi</b>\n\n`;
-  text += `• Fanlar soni: <b>${items.length} ta</b>\n`;
-  text += `• Jami kredit: <b>${totalCredits}</b>\n`;
-  if (avg100) text += `• O'rtacha foiz (100 ballik): <b>${avg100}%</b>\n`;
-  text += `• <b>GPA (5.0 tizimda): ${avg5}</b>\n`;
-  text += `• <b>GPA (4.0 tizimda): ${avg4}</b>`;
+  let text = lang === 'ru' ? `📊 <b>Результат расчёта GPA</b>\n\n` : `📊 <b>GPA Hisoblash Natijasi</b>\n\n`;
+  if (lang === 'ru') {
+    text += `• Количество предметов: <b>${items.length}</b>\n`;
+    text += `• Всего кредитов: <b>${totalCredits}</b>\n`;
+    if (avg100) text += `• Средний процент (100-балльная): <b>${avg100}%</b>\n`;
+    text += `• <b>GPA (по 5.0 шкале): ${avg5}</b>\n`;
+    text += `• <b>GPA (по 4.0 шкале): ${avg4}</b>`;
+  } else {
+    text += `• Fanlar soni: <b>${items.length} ta</b>\n`;
+    text += `• Jami kredit: <b>${totalCredits}</b>\n`;
+    if (avg100) text += `• O'rtacha foiz (100 ballik): <b>${avg100}%</b>\n`;
+    text += `• <b>GPA (5.0 tizimda): ${avg5}</b>\n`;
+    text += `• <b>GPA (4.0 tizimda): ${avg4}</b>`;
+  }
 
   bot.sendMessage(chatId, text, { parse_mode: 'HTML' });
 }
@@ -1363,22 +1783,31 @@ const activeFocusTimers = new Map();
 
 function handleFocusCommand(msg, argText = '') {
   const chatId = msg.chat.id;
+  const lang = getLang(chatId);
   const arg = (argText || '').trim().toLowerCase();
 
-  if (arg === 'stop' || arg === 'toxtat' || arg === "to'xta") {
+  if (arg === 'stop' || arg === 'toxtat' || arg === "to'xta" || arg === 'стоп') {
     const existing = activeFocusTimers.get(chatId);
     if (!existing) {
-      return bot.sendMessage(chatId, "ℹ️ Hozir faol fokus taymeri yo'q.");
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru' ? "ℹ️ Сейчас нет активного таймера фокуса." : "ℹ️ Hozir faol fokus taymeri yo'q."
+      );
     }
     clearTimeout(existing.timerId);
     activeFocusTimers.delete(chatId);
-    return bot.sendMessage(chatId, "🛑 Fokus taymeri to'xtatildi.");
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru' ? "🛑 Таймер фокуса остановлен." : "🛑 Fokus taymeri to'xtatildi."
+    );
   }
 
   if (activeFocusTimers.has(chatId)) {
     return bot.sendMessage(
       chatId,
-      "🍅 Sizda allaqachon fokus taymeri ishlamoqda! To'xtatish uchun: <code>/fokus stop</code>",
+      lang === 'ru'
+        ? "🍅 У вас уже запущен таймер фокуса! Чтобы остановить: <code>/fokus stop</code>"
+        : "🍅 Sizda allaqachon fokus taymeri ishlamoqda! To'xtatish uchun: <code>/fokus stop</code>",
       { parse_mode: 'HTML' }
     );
   }
@@ -1387,7 +1816,13 @@ function handleFocusCommand(msg, argText = '') {
   if (arg) {
     const parsed = parseInt(arg, 10);
     if (isNaN(parsed) || parsed < 1 || parsed > 90) {
-      return bot.sendMessage(chatId, "⚠️ Daqiqani 1 dan 90 gacha kiriting. Misol: <code>/fokus 25</code>", { parse_mode: 'HTML' });
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? "⚠️ Введите минуты от 1 до 90. Пример: <code>/fokus 25</code>"
+          : "⚠️ Daqiqani 1 dan 90 gacha kiriting. Misol: <code>/fokus 25</code>",
+        { parse_mode: 'HTML' }
+      );
     }
     minutes = parsed;
   }
@@ -1395,19 +1830,29 @@ function handleFocusCommand(msg, argText = '') {
   const breakMins = minutes >= 20 ? 5 : 2;
   const timerId = setTimeout(() => {
     activeFocusTimers.delete(chatId);
-    bot.sendMessage(
-      chatId,
-      `🔔 <b>Fokus vaqti tugadi (${minutes} daqiqa)!</b>\n\nAjoyib ish! Endi <b>${breakMins} daqiqa</b> tanaffus qiling (ko'zlarga dam bering, suv iching).`,
-      { parse_mode: 'HTML' }
-    ).catch(() => {});
+    const curPref = userSchedulePrefs.get(String(chatId)) || {};
+    if (curPref.focusNotify !== false) {
+      bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? `🔔 <b>Время фокуса вышло (${minutes} мин)!</b>\n\nОтличная работа! Теперь отдохните <b>${breakMins} мин</b> (дайте глазам отдых, попейте воды).`
+          : `🔔 <b>Fokus vaqti tugadi (${minutes} daqiqa)!</b>\n\nAjoyib ish! Endi <b>${breakMins} daqiqa</b> tanaffus qiling (ko'zlarga dam bering, suv iching).`,
+        { parse_mode: 'HTML' }
+      ).catch(() => {});
+    }
 
     const breakId = setTimeout(() => {
       activeFocusTimers.delete(chatId);
-      bot.sendMessage(
-        chatId,
-        "⚡ <b>Tanaffus tugadi!</b>\nYangi raundni boshlash uchun <code>/fokus</code> bosing.",
-        { parse_mode: 'HTML' }
-      ).catch(() => {});
+      const latestPref = userSchedulePrefs.get(String(chatId)) || {};
+      if (latestPref.focusNotify !== false) {
+        bot.sendMessage(
+          chatId,
+          lang === 'ru'
+            ? "⚡ <b>Перерыв закончился!</b>\nЧтобы начать новый раунд, нажмите <code>/fokus</code>."
+            : "⚡ <b>Tanaffus tugadi!</b>\nYangi raundni boshlash uchun <code>/fokus</code> bosing.",
+          { parse_mode: 'HTML' }
+        ).catch(() => {});
+      }
     }, breakMins * 60 * 1000);
 
     activeFocusTimers.set(chatId, { timerId: breakId });
@@ -1416,37 +1861,25 @@ function handleFocusCommand(msg, argText = '') {
   activeFocusTimers.set(chatId, { timerId });
   bot.sendMessage(
     chatId,
-    `🍅 <b>Fokus taymeri boshlandi: ${minutes} daqiqa!</b>\n\nDiqqatni jamlang, vaqt tugaganda o'zim xabar beraman.\n<i>To'xtatish:</i> <code>/fokus stop</code>`,
+    lang === 'ru'
+      ? `🍅 <b>Таймер фокуса запущен: ${minutes} мин!</b>\n\nСосредоточьтесь, я сообщу, когда время выйдет.\n<i>Остановить:</i> <code>/fokus stop</code>`
+      : `🍅 <b>Fokus taymeri boshlandi: ${minutes} daqiqa!</b>\n\nDiqqatni jamlang, vaqt tugaganda o'zim xabar beraman.\n<i>To'xtatish:</i> <code>/fokus stop</code>`,
     { parse_mode: 'HTML' }
   );
 }
 
 // ==================== FLASHCARD YODLASH KARTALARI (/karta) ====================
-async function handleFlashcardCommand(msg, topicArg = '') {
-  const chatId = msg.chat.id;
-  const userId = msg.from?.id;
-  const topic = (topicArg || '').trim();
-
-  if (!topic) {
-    return bot.sendMessage(
-      chatId,
-      `🃏 <b>Imtihon uchun Flashcard kartalari</b>\n\nMavzu nomini yozing, sizga yashirin javobli savol-javob kartalarini tuzib beraman:\n\n<b>Misollar:</b>\n<code>/karta Kvant fizikasi</code>\n<code>/karta Ingliz tili irregular verbs</code>\n<code>/karta Konstitutsiya asoslari</code>`,
-      { parse_mode: 'HTML' }
-    );
-  }
-
-  if (!checkRateLimit(userId, chatId)) return;
+// Umumiy Flashcard yuborish yordamchisi
+async function sendFlashcards(chatId, topicLabel, prompt) {
+  const lang = getLang(chatId);
   bot.sendChatAction(chatId, 'typing');
-
-  const prompt =
-    `"${topic}" mavzusi bo'yicha imtihonga tayyorlanish uchun 5 ta eng muhim savol-javob (flashcard) tuzib ber. ` +
-    `Faqat toza JSON massiv qaytar: [{"q": "Savol", "a": "Qisqa aniq javob"}]. ` +
-    `LaTeX ishlatma (oddiy Unicode ishlat).`;
-
   try {
+    const sysPrompt = lang === 'ru'
+      ? "Вы — преподаватель, создающий карточки для экзамена на русском языке. Возвращайте только чистый JSON-массив."
+      : "Siz o'zbek tilida imtihon kartochkalari tuzuvchi ustozsiz. Faqat toza JSON massiv qaytaring.";
     const { reply } = await askGemini(
       [{ role: 'user', parts: [{ text: prompt }] }],
-      "Siz o'zbek tilida imtihon kartochkalari tuzuvchi ustozsiz. Faqat toza JSON massiv qaytaring.",
+      sysPrompt,
       { responseMimeType: 'application/json', temperature: 0.5 }
     );
 
@@ -1454,7 +1887,9 @@ async function handleFlashcardCommand(msg, topicArg = '') {
     const cards = JSON.parse(jsonMatch ? jsonMatch[0] : reply);
     if (!Array.isArray(cards) || cards.length === 0) throw new Error("Kartalar shakllanmadi.");
 
-    let text = `🃏 <b>Flashcard: ${escapeHtml(topic)}</b>\n<i>Javobni ko'rish uchun qora chiziq ustiga bosing:</i>\n\n`;
+    let text = lang === 'ru'
+      ? `🃏 <b>Карточки: ${escapeHtml(topicLabel)}</b>\n<i>Нажмите на скрытый текст, чтобы увидеть ответ:</i>\n\n`
+      : `🃏 <b>Flashcard: ${escapeHtml(topicLabel)}</b>\n<i>Javobni ko'rish uchun qora chiziq ustiga bosing:</i>\n\n`;
     cards.slice(0, 6).forEach((c, i) => {
       const q = escapeHtml(cleanLatexToUnicode(String(c.q || '')));
       const a = escapeHtml(cleanLatexToUnicode(String(c.a || '')));
@@ -1466,8 +1901,246 @@ async function handleFlashcardCommand(msg, topicArg = '') {
     await bot.sendMessage(chatId, text.trim(), { parse_mode: 'HTML' });
   } catch (err) {
     console.error("Flashcard xatosi:", err.message);
-    bot.sendMessage(chatId, "⚠️ Flashcard yaratishda xatolik yuz berdi. Qayta urinib ko'ring.");
+    bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "⚠️ Ошибка при создании карточек. Попробуйте ещё раз."
+        : "⚠️ Flashcard yaratishda xatolik yuz berdi. Qayta urinib ko'ring."
+    );
   }
+}
+
+async function handleFlashcardCommand(msg, topicArg = '') {
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  const userId = msg.from?.id;
+  const topic = (topicArg || '').trim();
+
+  if (!topic) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `🃏 <b>Карточки (Flashcards) для экзамена</b>\n\nНапишите тему, и я создам карточки со скрытым ответом:\n\n<b>Примеры:</b>\n<code>/karta Квантовая физика</code>\n<code>/karta Неправильные глаголы</code>\n<code>/karta Основы права</code>`
+        : `🃏 <b>Imtihon uchun Flashcard kartalari</b>\n\nMavzu nomini yozing, sizga yashirin javobli savol-javob kartalarini tuzib beraman:\n\n<b>Misollar:</b>\n<code>/karta Kvant fizikasi</code>\n<code>/karta Ingliz tili irregular verbs</code>\n<code>/karta Konstitutsiya asoslari</code>`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  if (!checkRateLimit(userId, chatId)) return;
+
+  const prompt = lang === 'ru'
+    ? `Составь 5 самых важных карточек (вопрос-ответ) для подготовки к экзамену по теме "${topic}" на русском языке. ` +
+      `Верни ТОЛЬКО чистый JSON-массив: [{"q": "Вопрос", "a": "Короткий точный ответ"}]. Не используй LaTeX.`
+    : `"${topic}" mavzusi bo'yicha imtihonga tayyorlanish uchun 5 ta eng muhim savol-javob (flashcard) tuzib ber. ` +
+      `Faqat toza JSON massiv qaytar: [{"q": "Savol", "a": "Qisqa aniq javob"}]. ` +
+      `LaTeX ishlatma (oddiy Unicode ishlat).`;
+
+  await sendFlashcards(chatId, topic, prompt);
+}
+
+// ==================== O'QITUVCHINI TOPISH (/ustoz) ====================
+const CYR_TO_LAT = {
+  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo', 'ж': 'j',
+  'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o',
+  'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'x', 'ц': 's',
+  'ч': 'ch', 'ш': 'sh', 'щ': 'sh', 'ъ': '', 'ы': 'i', 'ь': '', 'э': 'e', 'ю': 'yu',
+  'я': 'ya', 'ў': "o'", 'қ': 'q', 'ғ': "g'", 'ҳ': 'h'
+};
+
+function normalizeTeacherSearch(str) {
+  let out = String(str || '').toLowerCase()
+    .replace(/[ʻʼ’`']/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  let res = '';
+  for (const ch of out) {
+    res += (CYR_TO_LAT[ch] !== undefined) ? CYR_TO_LAT[ch] : ch;
+  }
+  return res;
+}
+
+function buildTeacherIndex() {
+  const map = new Map(); // canonicalKey -> { name, searchKey, lessonsByDay: { Monday: [...] } }
+  for (const [groupName, days] of Object.entries(SCHEDULES)) {
+    for (const [dayName, lessons] of Object.entries(days)) {
+      for (const l of lessons) {
+        const rawName = (l.teacher || '').trim();
+        if (!rawName) continue;
+        const searchKey = normalizeTeacherSearch(rawName);
+        const canonicalKey = searchKey.replace(/'/g, '');
+        if (!map.has(canonicalKey)) {
+          map.set(canonicalKey, {
+            name: rawName,
+            searchKey,
+            canonicalKey,
+            lessonsByDay: {}
+          });
+        }
+        const entry = map.get(canonicalKey);
+        if (!entry.lessonsByDay[dayName]) entry.lessonsByDay[dayName] = [];
+        entry.lessonsByDay[dayName].push({
+          time: l.time || '',
+          subject: l.subject || '',
+          type: l.type || '',
+          room: l.room || '',
+          group: groupName
+        });
+      }
+    }
+  }
+  for (const entry of map.values()) {
+    for (const dayName of Object.keys(entry.lessonsByDay)) {
+      entry.lessonsByDay[dayName].sort((a, b) => a.time.localeCompare(b.time));
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const TEACHERS_LIST = buildTeacherIndex();
+
+function formatTeacherScheduleText(teacherIdx, dayName = 'ALL', lang = 'uz') {
+  const teacher = TEACHERS_LIST[teacherIdx];
+  if (!teacher) return lang === 'ru' ? "⚠️ Преподаватель не найден." : "⚠️ O'qituvchi topilmadi.";
+
+  const { weekday, hhmm } = getTashkentTimeInfo();
+  let text = `👨‍🏫 <b>${escapeHtml(teacher.name)}</b>\n`;
+
+  // Hozirgi holat (agar ish kuni bo'lsa)
+  if (WEEKDAYS.includes(weekday)) {
+    const todayLessons = teacher.lessonsByDay[weekday] || [];
+    const currentLesson = todayLessons.find((l) => {
+      const [s, e] = String(l.time).split('-');
+      return s && e && hhmm >= s && hhmm <= e;
+    });
+    if (currentLesson) {
+      const roomPart = currentLesson.room
+        ? (lang === 'ru' ? ` — <b>ауд. ${escapeHtml(currentLesson.room)}</b>` : ` — <b>${escapeHtml(currentLesson.room)}-xona</b>`)
+        : '';
+      text += lang === 'ru'
+        ? `🟢 <i>Сейчас на паре:</i> ${escapeHtml(currentLesson.group)}${roomPart} (${escapeHtml(currentLesson.time)})\n`
+        : `🟢 <i>Hozir darsda:</i> ${escapeHtml(currentLesson.group)}${roomPart} (${escapeHtml(currentLesson.time)})\n`;
+    } else {
+      text += lang === 'ru'
+        ? `⚪️ <i>Сейчас пары нет</i>\n`
+        : `⚪️ <i>Ayni damda darsi yo'q</i>\n`;
+    }
+  }
+  text += '\n';
+
+  const dayLabelsMap = DAY_LABELS[lang] || DAY_LABELS.uz;
+
+  if (dayName === 'ALL') {
+    let totalCount = 0;
+    for (const d of WEEKDAYS) {
+      const list = teacher.lessonsByDay[d] || [];
+      if (list.length === 0) continue;
+      totalCount += list.length;
+      text += `📅 <b>${dayLabelsMap[d]}</b>:\n`;
+      for (const l of list) {
+        const roomTag = l.room ? ` | 🚪 <b>${escapeHtml(l.room)}</b>` : '';
+        text += `  • ⏰ <code>${escapeHtml(l.time)}</code> — <b>${escapeHtml(l.group)}</b>${roomTag}\n    📚 ${escapeHtml(l.subject)}\n`;
+      }
+      text += '\n';
+    }
+    if (totalCount === 0) {
+      text += lang === 'ru' ? "Расписание для этого преподавателя не найдено." : "Bu o'qituvchi uchun dars jadvali topilmadi.";
+    }
+    return text.trim();
+  }
+
+  const dayLabel = dayLabelsMap[dayName] || dayName;
+  const list = teacher.lessonsByDay[dayName] || [];
+  text += `📅 <b>${dayLabel}</b>\n\n`;
+  if (list.length === 0) {
+    text += lang === 'ru' ? `🎉 В этот день пар нет.` : `🎉 Bu kunda darslari yo'q.`;
+  } else {
+    list.forEach((l, i) => {
+      const roomLine = l.room ? `\n   🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(l.room)}</b>` : '';
+      const typeTag = l.type ? ` <i>(${escapeHtml(l.type)})</i>` : '';
+      text += `${i + 1}. ⏰ <b>${escapeHtml(l.time)}</b> — 👥 <code>${escapeHtml(l.group)}</code>\n   📚 ${escapeHtml(l.subject)}${typeTag}${roomLine}\n\n`;
+    });
+  }
+  return text.trim();
+}
+
+function buildTeacherKeyboard(teacherIdx, activeDay = 'ALL', lang = 'uz') {
+  const { weekday } = getTashkentTimeInfo();
+  const todayTarget = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
+  const dayShortMap = DAY_SHORT[lang] || DAY_SHORT.uz;
+  const dayButtons = WEEKDAYS.map((d) => ({
+    text: (d === activeDay ? '• ' : '') + dayShortMap[d],
+    callback_data: `ustoz:d:${teacherIdx}:${d}`
+  }));
+
+  const todayTxt = lang === 'ru' ? '📅 Пары сегодня' : '📅 Bugungi darslar';
+  const weekTxt = lang === 'ru' ? '🗓 На неделю' : '🗓 Haftalik';
+
+  return {
+    inline_keyboard: [
+      dayButtons,
+      [
+        { text: (activeDay === todayTarget ? '• ' : '') + todayTxt, callback_data: `ustoz:d:${teacherIdx}:${todayTarget}` },
+        { text: (activeDay === 'ALL' ? '• ' : '') + weekTxt, callback_data: `ustoz:d:${teacherIdx}:ALL` }
+      ]
+    ]
+  };
+}
+
+function handleTeacherCommand(msg, queryArg = '') {
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  const rawQuery = (queryArg || '').trim();
+
+  if (!rawQuery) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `👨‍🏫 <b>Поиск преподавателя</b>\n\nВ базе всего <b>${TEACHERS_LIST.length}</b> преподавателей.\nВведите имя или фамилию:\n\n<b>Примеры:</b>\n<code>/ustoz Ахмедов</code>\n<code>/ustoz Дадахон</code>\n<code>/ustoz Babayarov</code>`
+        : `👨‍🏫 <b>O'qituvchini topish</b>\n\nJadvalda jami <b>${TEACHERS_LIST.length}</b> nafar ustoz mavjud.\nQaysi ustozni qidiryapsiz? Ism yoki familiyasini yozing:\n\n<b>Misollar:</b>\n<code>/ustoz Axmedov</code>\n<code>/ustoz Dadaxon</code>\n<code>/ustoz Babayarov</code>`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  const normQuery = normalizeTeacherSearch(rawQuery).replace(/'/g, '');
+  const matches = [];
+  TEACHERS_LIST.forEach((t, idx) => {
+    if (t.canonicalKey.includes(normQuery)) {
+      matches.push({ idx, teacher: t });
+    }
+  });
+
+  if (matches.length === 0) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `😔 Преподаватель по запросу «<b>${escapeHtml(rawQuery)}</b>» не найден.\nПопробуйте ввести только фамилию или часть имени (напр.: <code>/ustoz Axmedov</code>).`
+        : `😔 "<b>${escapeHtml(rawQuery)}</b>" bo'yicha o'qituvchi topilmadi.\nIsm yoki familiyaning bir qismini yozib ko'ring (masalan: <code>/ustoz Axmedov</code>).`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  if (matches.length === 1) {
+    const idx = matches[0].idx;
+    const { weekday } = getTashkentTimeInfo();
+    const initialDay = WEEKDAYS.includes(weekday) ? weekday : 'ALL';
+    return bot.sendMessage(chatId, formatTeacherScheduleText(idx, initialDay, lang), {
+      parse_mode: 'HTML',
+      reply_markup: buildTeacherKeyboard(idx, initialDay, lang)
+    });
+  }
+
+  const buttons = matches.slice(0, 10).map(({ idx, teacher }) => ([{
+    text: `👨‍🏫 ${teacher.name}`,
+    callback_data: `ustoz:pick:${idx}`
+  }]));
+
+  return bot.sendMessage(
+    chatId,
+    lang === 'ru'
+      ? `🔍 По запросу «<b>${escapeHtml(rawQuery)}</b>» найдено преподавателей: <b>${matches.length}</b>. Выберите нужного:`
+      : `🔍 "<b>${escapeHtml(rawQuery)}</b>" bo'yicha <b>${matches.length}</b> ta ustoz topildi. Keraklisini tanlang:`,
+    { parse_mode: 'HTML', reply_markup: { inline_keyboard: buttons } }
+  );
 }
 
 // Buyruqlar
@@ -1479,6 +2152,11 @@ bot.onText(/^\/jadval(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
 bot.onText(/^\/xona(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
   handleRoomCommand(msg, match[1]);
+});
+
+bot.onText(/^\/ustoz(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleTeacherCommand(msg, match[1]);
 });
 
 bot.onText(/^\/gpa(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
@@ -1495,9 +2173,24 @@ bot.onText(/^\/karta(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   if (!checkAuthOrReject(msg)) return;
   handleFlashcardCommand(msg, match[1]);
 });
-bot.onText(/^\/(start|help)(?:@\w+)?$/, (msg) => {
+bot.onText(/^\/start(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  sendLanguagePicker(msg.chat.id, true);
+});
+
+bot.onText(/^\/help(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   sendWelcome(msg);
+});
+
+bot.onText(/^\/(lang|til)(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  sendLanguagePicker(msg.chat.id, false);
+});
+
+bot.onText(/^\/(settings|sozlamalar)(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  sendSettingsMenu(msg.chat.id, msg.from?.id);
 });
 
 bot.onText(/^\/clear(?:@\w+)?$/, (msg) => {
@@ -1542,9 +2235,111 @@ bot.on('callback_query', async (query) => {
   const data = query.data || '';
   const chatId = query.message.chat.id;
   const userId = query.from?.id;
+  const lang = getLang(chatId);
 
   if (!isAuthorized(userId)) {
-    return bot.answerCallbackQuery(query.id, { text: "⛔ Bu shaxsiy bot!", show_alert: true });
+    return bot.answerCallbackQuery(query.id, { text: tr(lang, 'no_access'), show_alert: true });
+  }
+
+  // -1. Til tanlash (lang:uz_ask|back|uz|uz_cyrl|ru[:welcome])
+  if (data.startsWith('lang:')) {
+    const [, chosenLang, showWelcome] = data.split(':');
+    const isWelcome = showWelcome === 'welcome';
+
+    if (chosenLang === 'uz_ask') {
+      await bot.answerCallbackQuery(query.id);
+      return sendUzbekScriptPicker(chatId, isWelcome, query.message.message_id);
+    }
+
+    if (chosenLang === 'back') {
+      await bot.answerCallbackQuery(query.id);
+      return sendLanguagePicker(chatId, isWelcome, query.message.message_id);
+    }
+
+    const saved = setLang(chatId, chosenLang);
+    await bot.answerCallbackQuery(query.id, { text: tr(saved, 'lang_saved') });
+    await bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
+
+    if (isWelcome) {
+      const fakeMsg = { chat: query.message.chat, from: query.from };
+      return sendWelcome(fakeMsg);
+    }
+
+    const opts = !isGroupChat(query.message)
+      ? { parse_mode: 'HTML', reply_markup: MAIN_KEYBOARDS[saved] || MAIN_KEYBOARDS.uz }
+      : { parse_mode: 'HTML' };
+    return bot.sendMessage(chatId, tr(saved, 'lang_saved'), opts);
+  }
+
+  // -0.5. Sozlamalar menyusi (cfg:...)
+  if (data.startsWith('cfg:')) {
+    const parts = data.split(':');
+    const action = parts[1];
+
+    if (action === 'lang') {
+      await bot.answerCallbackQuery(query.id);
+      return sendLanguagePicker(chatId, false, query.message.message_id);
+    }
+
+    if (action === 'notif') {
+      const target = parts[2];
+      const existing = userSchedulePrefs.get(String(chatId)) || { notify: true, beforeLesson: false, focusNotify: true };
+
+      if (target === 'morning') {
+        existing.notify = existing.notify === false;
+      } else if (target === 'before') {
+        existing.beforeLesson = existing.beforeLesson !== true;
+      } else if (target === 'focus') {
+        existing.focusNotify = existing.focusNotify === false;
+      } else if (target === 'toggleall') {
+        const morningOn = existing.notify !== false;
+        const beforeOn = existing.beforeLesson === true;
+        const focusOn = existing.focusNotify !== false;
+        const shouldEnable = !morningOn && !beforeOn && !focusOn;
+        existing.notify = shouldEnable;
+        existing.beforeLesson = shouldEnable;
+        existing.focusNotify = shouldEnable;
+      }
+
+      userSchedulePrefs.set(String(chatId), existing);
+      saveSchedulePrefs();
+      await bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "✅ Настройки уведомлений обновлены" : "✅ Bildirishnoma sozlamasi yangilandi"
+      });
+      return sendSettingsMenu(chatId, userId, query.message.message_id);
+    }
+
+    if (action === 'profile_edit') {
+      pendingProfileEdit.set(chatId, true);
+      await bot.answerCallbackQuery(query.id);
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? "✏️ <b>Редактирование профиля</b>\n\nОтправьте новым сообщением информацию о себе (например: <i>Меня зовут Тимур, студент 2 курса, изучаю экономику</i>):"
+          : "✏️ <b>Profilni tahrirlash</b>\n\nO'zingiz haqingizdagi ma'lumotni bitta xabar qilib yozib yuboring (masalan: <i>Ismim Azizbek, 2-kurs talabasiman, IT yo'nalishi</i>):",
+        {
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[{ text: lang === 'ru' ? '❌ Отмена' : '❌ Bekor qilish', callback_data: 'cfg:profile_cancel' }]]
+          }
+        }
+      );
+    }
+
+    if (action === 'profile_cancel') {
+      pendingProfileEdit.delete(chatId);
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Отменено" : "Bekor qilindi" });
+      await bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
+      return sendSettingsMenu(chatId, userId);
+    }
+
+    if (action === 'profile_clear') {
+      userProfiles.delete(String(userId));
+      saveUserProfiles();
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🗑 Профиль очищен" : "🗑 Profil tozalandi" });
+      return sendSettingsMenu(chatId, userId, query.message.message_id);
+    }
+    return;
   }
 
   // 0. Dars jadvali tugmalari (sch:...)
@@ -1555,12 +2350,12 @@ bot.on('callback_query', async (query) => {
     if (action === 'cats') {
       await bot.answerCallbackQuery(query.id);
       return bot.editMessageText(
-        "📅 <b>Yo'nalishingizni tanlang:</b>",
+        lang === 'ru' ? "📅 <b>Выберите направление:</b>" : "📅 <b>Yo'nalishingizni tanlang:</b>",
         {
           chat_id: chatId,
           message_id: query.message.message_id,
           parse_mode: 'HTML',
-          reply_markup: buildCategoryKeyboard()
+          reply_markup: buildCategoryKeyboard(lang)
         }
       );
     }
@@ -1568,14 +2363,15 @@ bot.on('callback_query', async (query) => {
     if (action === 'c') {
       const catIdx = parseInt(parts[2], 10);
       const cat = SCHEDULE_CATEGORIES[catIdx];
+      const catLabel = cat ? (lang === 'ru' ? cat.labelRu : cat.label) : (lang === 'ru' ? 'Группы' : 'Guruhlar');
       await bot.answerCallbackQuery(query.id);
       return bot.editMessageText(
-        `🎓 <b>${cat ? cat.label : 'Guruhlar'}</b>\nGuruhingizni tanlang:`,
+        `🎓 <b>${catLabel}</b>\n${lang === 'ru' ? 'Выберите вашу группу:' : 'Guruhingizni tanlang:'}`,
         {
           chat_id: chatId,
           message_id: query.message.message_id,
           parse_mode: 'HTML',
-          reply_markup: buildGroupsInCategoryKeyboard(catIdx)
+          reply_markup: buildGroupsInCategoryKeyboard(catIdx, lang)
         }
       );
     }
@@ -1583,15 +2379,15 @@ bot.on('callback_query', async (query) => {
     if (action === 'g') {
       const groupIdx = parseInt(parts[2], 10);
       const groupName = GROUP_NAMES[groupIdx];
-      if (!groupName) return bot.answerCallbackQuery(query.id, { text: "Guruh topilmadi." });
+      if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      userSchedulePrefs.set(String(chatId), { groupIdx, notify: existing.notify !== false });
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
       saveSchedulePrefs();
 
-      await bot.answerCallbackQuery(query.id, { text: `Tanlandi: ${groupName}` });
+      await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Выбрано' : 'Tanlandi'}: ${groupName}` });
       const { weekday } = getTashkentTimeInfo();
-      return bot.editMessageText(formatDayScheduleText(groupName, weekday), {
+      return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
@@ -1603,10 +2399,10 @@ bot.on('callback_query', async (query) => {
       const groupIdx = parseInt(parts[2], 10);
       const dayName = parts[3] || 'Monday';
       const groupName = GROUP_NAMES[groupIdx];
-      if (!groupName) return bot.answerCallbackQuery(query.id, { text: "Guruh topilmadi." });
+      if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
       await bot.answerCallbackQuery(query.id);
-      return bot.editMessageText(formatDayScheduleText(groupName, dayName), {
+      return bot.editMessageText(formatDayScheduleText(groupName, dayName, false, lang), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
@@ -1621,16 +2417,74 @@ bot.on('callback_query', async (query) => {
 
       const existing = userSchedulePrefs.get(String(chatId)) || { groupIdx, notify: true };
       const nextNotify = existing.notify === false;
-      userSchedulePrefs.set(String(chatId), { groupIdx, notify: nextNotify });
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: nextNotify });
       saveSchedulePrefs();
 
       await bot.answerCallbackQuery(query.id, {
-        text: nextNotify ? "🔔 07:30 eslatma yoqildi!" : "🔕 07:30 eslatma o'chirildi."
+        text: lang === 'ru'
+          ? (nextNotify ? "🔔 Утреннее расписание (07:30) включено!" : "🔕 Утреннее расписание (07:30) выключено.")
+          : (nextNotify ? "🔔 07:30 eslatma yoqildi!" : "🔕 07:30 eslatma o'chirildi.")
       });
       const { weekday } = getTashkentTimeInfo();
       return bot.editMessageReplyMarkup(buildScheduleKeyboard(chatId, groupIdx, weekday), {
         chat_id: chatId,
         message_id: query.message.message_id
+      }).catch(() => {});
+    }
+
+    if (action === 'b') {
+      const groupIdx = parseInt(parts[2], 10);
+      const groupName = GROUP_NAMES[groupIdx];
+      if (!groupName) return bot.answerCallbackQuery(query.id);
+
+      const existing = userSchedulePrefs.get(String(chatId)) || { groupIdx, notify: true, beforeLesson: false };
+      const nextBefore = existing.beforeLesson !== true;
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, beforeLesson: nextBefore });
+      saveSchedulePrefs();
+
+      await bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru'
+          ? (nextBefore ? "⏰ Напоминание за 10 мин до пары включено!" : "⏱ Напоминание за 10 мин выключено.")
+          : (nextBefore ? "⏰ Darsdan 10 daqiqa oldin eslatma yoqildi!" : "⏱ 10 daqiqa oldingi eslatma o'chirildi.")
+      });
+      const { weekday } = getTashkentTimeInfo();
+      return bot.editMessageReplyMarkup(buildScheduleKeyboard(chatId, groupIdx, weekday), {
+        chat_id: chatId,
+        message_id: query.message.message_id
+      }).catch(() => {});
+    }
+    return;
+  }
+
+  // 0.05. O'qituvchi jadvali tugmalari (ustoz:pick:idx | ustoz:d:idx:day)
+  if (data.startsWith('ustoz:')) {
+    const parts = data.split(':');
+    const action = parts[1];
+    const teacherIdx = parseInt(parts[2], 10);
+    if (!TEACHERS_LIST[teacherIdx]) {
+      return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Преподаватель не найден." : "O'qituvchi topilmadi." });
+    }
+
+    if (action === 'pick') {
+      const { weekday } = getTashkentTimeInfo();
+      const initialDay = WEEKDAYS.includes(weekday) ? weekday : 'ALL';
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(formatTeacherScheduleText(teacherIdx, initialDay, lang), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildTeacherKeyboard(teacherIdx, initialDay, lang)
+      }).catch(() => {});
+    }
+
+    if (action === 'd') {
+      const dayName = parts[3] || 'ALL';
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(formatTeacherScheduleText(teacherIdx, dayName, lang), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildTeacherKeyboard(teacherIdx, dayName, lang)
       }).catch(() => {});
     }
     return;
@@ -1642,27 +2496,28 @@ bot.on('callback_query', async (query) => {
     const slotIdx = parseInt(slotIdxStr, 10) || 0;
     const floorFilter = parseInt(floorStr, 10) || null;
     await bot.answerCallbackQuery(query.id);
-    return bot.editMessageText(formatRoomsText(dayName, slotIdx, floorFilter, viewMode), {
+    return bot.editMessageText(formatRoomsText(dayName, slotIdx, floorFilter, viewMode, lang), {
       chat_id: chatId,
       message_id: query.message.message_id,
       parse_mode: 'HTML',
-      reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode)
+      reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode, lang)
     }).catch(() => {});
   }
 
   // 1. Rejimni o'zgartirish
   if (data.startsWith('set_mode:')) {
     const newMode = data.split(':')[1];
-    if (MODES[newMode]) {
+    const modes = getModes(chatId);
+    if (modes[newMode]) {
       chatModes.set(chatId, newMode);
-      await bot.answerCallbackQuery(query.id, { text: `Rejim: ${MODES[newMode].label}` });
+      await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Режим' : 'Rejim'}: ${modes[newMode].label}` });
 
-      const keyboard = Object.entries(MODES).map(([key, info]) => ([{
+      const keyboard = Object.entries(modes).map(([key, info]) => ([{
         text: (key === newMode ? "✅ " : "") + info.label,
         callback_data: `set_mode:${key}`
       }]));
 
-      await bot.editMessageText(`🎭 <b>Faol rejim yangilandi:</b> ${MODES[newMode].label}`, {
+      await bot.editMessageText(`${tr(lang, 'mode_updated')} ${modes[newMode].label}`, {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
@@ -1676,10 +2531,13 @@ bot.on('callback_query', async (query) => {
   if (data === 'quick:tts') {
     const rawContent = sentRawMessages.get(query.message.message_id) || query.message.text || '';
     if (!rawContent) {
-      return bot.answerCallbackQuery(query.id, { text: "O'qish uchun matn topilmadi.", show_alert: true });
+      return bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "Текст для озвучивания не найден." : "O'qish uchun matn topilmadi.",
+        show_alert: true
+      });
     }
 
-    await bot.answerCallbackQuery(query.id, { text: "Ovoz tayyorlanmoqda..." });
+    await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Готовлю аудио..." : "Ovoz tayyorlanmoqda..." });
     bot.sendChatAction(chatId, 'record_voice');
 
     try {
@@ -1688,12 +2546,12 @@ bot.on('callback_query', async (query) => {
       await bot.sendAudio(
         chatId,
         buffer,
-        { caption: "🔊 Ovozli javob", title: "Gemini Ovoz" },
+        { caption: lang === 'ru' ? "🔊 Голосовой ответ" : "🔊 Ovozli javob", title: "Gemini Voice" },
         { filename: 'gemini-ovoz.wav', contentType: 'audio/wav' }
       );
     } catch (err) {
       console.error("TTS xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Ovoz yaratishda xatolik: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка озвучивания: " : "⚠️ Ovoz yaratishda xatolik: ") + err.message);
     }
     return;
   }
@@ -1703,10 +2561,13 @@ bot.on('callback_query', async (query) => {
     const rawContent = sentRawMessages.get(query.message.message_id) || query.message.text || '';
 
     if (!rawContent) {
-      return bot.answerCallbackQuery(query.id, { text: "Eksport qilish uchun matn topilmadi.", show_alert: true });
+      return bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "Текст для экспорта не найден." : "Eksport qilish uchun matn topilmadi.",
+        show_alert: true
+      });
     }
 
-    await bot.answerCallbackQuery(query.id, { text: "Fayl tayyorlanmoqda..." });
+    await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Создаю файл..." : "Fayl tayyorlanmoqda..." });
     bot.sendChatAction(chatId, 'upload_document');
 
     try {
@@ -1716,7 +2577,7 @@ bot.on('callback_query', async (query) => {
         await bot.sendDocument(
           chatId,
           buf,
-          { caption: "📥 Tayyor Word (.doc) hujjat" },
+          { caption: lang === 'ru' ? "📥 Готовый документ Word (.doc)" : "📥 Tayyor Word (.doc) hujjat" },
           { filename: 'gemini-javob.doc', contentType: 'application/msword' }
         );
       } else {
@@ -1725,32 +2586,98 @@ bot.on('callback_query', async (query) => {
         await bot.sendDocument(
           chatId,
           buf,
-          { caption: "📄 Tayyor matn (.txt) fayl" },
+          { caption: lang === 'ru' ? "📄 Готовый текстовый файл (.txt)" : "📄 Tayyor matn (.txt) fayl" },
           { filename: 'gemini-javob.txt', contentType: 'text/plain' }
         );
       }
     } catch (err) {
       console.error("Eksport xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Fayl yaratishda xatolik: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка создания файла: " : "⚠️ Fayl yaratishda xatolik: ") + err.message);
     }
     return;
   }
 
-  // 4. Javob ostidagi AI tezkor amallar (Qisqartir / Batafsil / Tarjima)
+  // 4. Fayl/Rasm ostidagi o'quv tezkor amallari (Konspekt / Flashcard / Test)
+  if (data.startsWith('study:')) {
+    const action = data.split(':')[1];
+    const sourceText = sentRawMessages.get(query.message.message_id) || query.message.text || '';
+    const history = getHistory(chatId);
+    const contextSnippet = sourceText.slice(0, 8000);
+
+    if (!contextSnippet && history.length === 0) {
+      return bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "Текст анализа не найден. Отправьте файл заново." : "Tahlil matni topilmadi. Faylni qayta yuboring.",
+        show_alert: true
+      });
+    }
+
+    if (action === 'summary') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "📌 Готовлю краткий конспект..." : "📌 Qisqa konspekt tayyorlanmoqda..." });
+      bot.sendChatAction(chatId, 'typing');
+      const prompt = lang === 'ru'
+        ? `На основе материала выше составь краткий, структурированный КОНСПЕКТ для подготовки к экзамену (ключевые понятия, формулы и выводы) на русском языке.\n\nМатериал:\n${contextSnippet}`
+        : `Yuqoridagi material asosida imtihon va tez takrorlash uchun eng muhim nuqtalardan iborat qisqa, tartibli KONSPEKT yozib ber (asosiy tushunchalar, formulalar va xulosalar bilan).\n\nMaterial:\n${contextSnippet}`;
+      try {
+        const contents = [...history, { role: 'user', parts: [{ text: prompt }] }];
+        const { reply } = await askGemini(contents, getSystemPrompt(chatId, userId));
+        pushHistory(chatId, 'user', lang === 'ru' ? 'Сделай краткий конспект по этому материалу.' : 'Ushbu materialdan qisqa konspekt tuzib ber.');
+        pushHistory(chatId, 'model', reply);
+        await sendFormattedMessage(chatId, reply);
+      } catch (err) {
+        console.error("Konspekt xatosi:", err.message);
+        bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка создания конспекта: " : "⚠️ Konspekt tayyorlashda xatolik: ") + err.message);
+      }
+      return;
+    }
+
+    if (action === 'cards') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🃏 Создаю карточки..." : "🃏 Flashcardlar tuzilmoqda..." });
+      const prompt = lang === 'ru'
+        ? `На основе следующего материала составь 5 самых важных карточек (вопрос-ответ) для подготовки к экзамену на русском языке. ` +
+          `Верни ТОЛЬКО чистый JSON-массив: [{"q": "Вопрос", "a": "Короткий точный ответ"}]. Не используй LaTeX.\n\nМатериал:\n${contextSnippet}`
+        : `Quyidagi material asosida imtihonga tayyorlanish uchun 5 ta eng muhim savol-javob (flashcard) tuzib ber. ` +
+          `Faqat toza JSON massiv qaytar: [{"q": "Savol", "a": "Qisqa aniq javob"}]. LaTeX ishlatma (oddiy Unicode ishlat).\n\nMaterial:\n${contextSnippet}`;
+      await sendFlashcards(chatId, lang === 'ru' ? 'Отправленный материал' : 'Yuborilgan material', prompt);
+      return;
+    }
+
+    if (action === 'quiz') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "📝 Создаю тест..." : "📝 Test savollari tuzilmoqda..." });
+      const prompt = lang === 'ru'
+        ? `На основе следующего материала составь 3 качественных тестовых вопроса на русском языке. ` +
+          `Верни ТОЛЬКО чистый JSON-массив (без лишнего текста). ` +
+          `Формат: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
+          `Правила: question до 200 символов, ровно 4 варианта в options (каждый до 85 символов), correct_option_id от 0 до 3, explanation до 160 символов (без LaTeX).\n\nМатериал:\n${contextSnippet}`
+        : `Quyidagi material asosida 3 ta sifatli test savoli tuzib ber. ` +
+          `Faqat va faqat toza JSON massiv qaytar (boshqa matn yozma). ` +
+          `Format: [{"question": "...", "options": ["...", "...", "...", "..."], "correct_option_id": 0, "explanation": "..."}]. ` +
+          `Qoidalar: question 200 belgidan oshmasin, options ro'yxatida aniq 4 ta variant bo'lsin (har biri 85 belgidan oshmasin), ` +
+          `correct_option_id 0 dan 3 gacha butun son bo'lsin, explanation 160 belgidan oshmasin (LaTeX ishlatma).\n\nMaterial:\n${contextSnippet}`;
+      await sendQuizPolls(chatId, lang === 'ru' ? 'Отправленный материал' : 'Yuborilgan material', prompt, query.message.chat.type === 'private');
+      return;
+    }
+    return;
+  }
+
+  // 5. Javob ostidagi AI tezkor amallar (Qisqartir / Batafsil / Tarjima)
   if (data.startsWith('quick:')) {
     const action = data.split(':')[1];
-    const promptText = QUICK_PROMPTS[action];
+    const quickMap = QUICK_PROMPTS_BY_LANG[lang] || QUICK_PROMPTS_BY_LANG.uz;
+    const promptText = quickMap[action];
     if (!promptText) return bot.answerCallbackQuery(query.id);
 
     const history = getHistory(chatId);
     if (history.length === 0) {
-      return bot.answerCallbackQuery(query.id, { text: "Avval savol bering yoki suhbat tarixi tozalangan.", show_alert: true });
+      return bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "Сначала задайте вопрос или история диалога была очищена." : "Avval savol bering yoki suhbat tarixi tozalangan.",
+        show_alert: true
+      });
     }
 
-    await bot.answerCallbackQuery(query.id, { text: "Tayyorlanmoqda..." });
+    await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Готовлю ответ..." : "Tayyorlanmoqda..." });
     bot.sendChatAction(chatId, 'typing');
 
-    const overrideMode = (action === 'en' || action === 'ru') ? 'translator' : null;
+    const overrideMode = (action === 'en' || action === 'ru' || action === 'uz') ? 'translator' : null;
     const systemPrompt = getSystemPrompt(chatId, userId, overrideMode);
 
     try {
@@ -1763,7 +2690,7 @@ bot.on('callback_query', async (query) => {
       await sendFormattedMessage(chatId, reply);
     } catch (err) {
       console.error("Tezkor amal xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Xatolik yuz berdi: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Произошла ошибка: " : "⚠️ Xatolik yuz berdi: ") + err.message);
     }
   }
 });
@@ -1793,43 +2720,81 @@ bot.on('message', async (msg) => {
   // Komandalarni o'tkazib yuboramiz
   if (msg.text && msg.text.startsWith('/')) return;
 
-  // Shaxsiy chatdagi pastki tugmalar
+  // Shaxsiy chatdagi pastki tugmalar (O'zbek Lotin, O'zbek Kirill, Ruscha)
   if (!isGroupChat(msg) && msg.text) {
-    if (msg.text === '📅 Dars jadvali') {
+    if (msg.text === '📅 Dars jadvali' || msg.text === '📅 Дарс жадвали' || msg.text === '📅 Расписание') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleScheduleCommand(msg, '');
     }
-    if (msg.text === "🚪 Bo'sh xona") {
+    if (msg.text === "🚪 Bo'sh xona" || msg.text === '🚪 Бўш хона' || msg.text === '🚪 Свободные ауд.') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleRoomCommand(msg, '');
     }
-    if (msg.text === '🍅 Fokus') {
+    if (msg.text === '👨‍🏫 Ustoz' || msg.text === '👨‍🏫 Устоз' || msg.text === '👨‍🏫 Преподаватель') {
+      pendingProfileEdit.delete(chatId);
+      if (!checkAuthOrReject(msg)) return;
+      return handleTeacherCommand(msg, '');
+    }
+    if (msg.text === '🍅 Fokus' || msg.text === '🍅 Фокус') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleFocusCommand(msg, '');
     }
     if (msg.text === '📊 GPA') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleGpaCommand(msg, '');
     }
-    if (msg.text === '🎭 Rejim tanlash') {
+    if (msg.text === '🎭 Rejim tanlash' || msg.text === '🎭 Режим танлаш' || msg.text === '🎭 Режим ИИ') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return sendModeSelector(chatId);
     }
-    if (msg.text === '🧹 Yangi suhbat') {
+    if (msg.text === '🧹 Yangi suhbat' || msg.text === '🧹 Янги суҳбат' || msg.text === '🧹 Новый чат') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return clearUserHistory(msg);
     }
-    if (msg.text === '📝 Test (Viktorina)') {
+    if (msg.text === '📝 Test (Viktorina)' || msg.text === '📝 Тест (Викторина)') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleTestCommand(msg, '');
     }
-    if (msg.text === '👤 Profil') {
+    if (msg.text === '⚙️ Sozlamalar' || msg.text === '⚙️ Созламалар' || msg.text === '⚙️ Настройки') {
+      pendingProfileEdit.delete(chatId);
+      if (!checkAuthOrReject(msg)) return;
+      return sendSettingsMenu(chatId, userId);
+    }
+    if (msg.text === '👤 Profil' || msg.text === '👤 Профиль') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return handleProfileCommand(msg, '');
     }
-    if (msg.text === 'ℹ️ Yordam') {
+    if (msg.text === '🌐 Til / Язык') {
+      pendingProfileEdit.delete(chatId);
+      if (!checkAuthOrReject(msg)) return;
+      return sendLanguagePicker(chatId, false);
+    }
+    if (msg.text === 'ℹ️ Yordam' || msg.text === 'ℹ️ Ёрдам' || msg.text === 'ℹ️ Помощь') {
+      pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       return sendWelcome(msg);
+    }
+
+    // Sozlamalar orqali profilni interaktiv tahrirlash
+    if (pendingProfileEdit.get(chatId)) {
+      pendingProfileEdit.delete(chatId);
+      if (!checkAuthOrReject(msg)) return;
+      userProfiles.set(String(userId), msg.text.trim());
+      saveUserProfiles();
+      const curLang = getLang(chatId);
+      await bot.sendMessage(
+        chatId,
+        curLang === 'ru' ? "✅ Личный профиль обновлён!" : "✅ Shaxsiy profilingiz yangilandi!"
+      );
+      return sendSettingsMenu(chatId, userId);
     }
   }
 
@@ -1838,6 +2803,7 @@ bot.on('message', async (msg) => {
   if (!checkAuthOrReject(msg)) return;
   if (!checkRateLimit(userId, chatId)) return;
 
+  const lang = getLang(chatId);
   const replyToId = isGroupChat(msg) ? msg.message_id : null;
   const systemPrompt = getSystemPrompt(chatId, userId);
 
@@ -1846,7 +2812,9 @@ bot.on('message', async (msg) => {
     bot.sendChatAction(chatId, 'typing');
     const bestPhoto = msg.photo[msg.photo.length - 1];
     const cleanCaption = stripBotMention(msg.caption || '');
-    const caption = cleanCaption || "Ushbu rasmni diqqat bilan tahlil qilib, nima borligini batafsil tushuntirib ber (agar masala yoki matn bo'lsa, yechib/o'qib ber).";
+    const caption = cleanCaption || (lang === 'ru'
+      ? "Внимательно проанализируй это изображение и подробно объясни, что на нём (если есть задача или текст — реши/прочитай)."
+      : "Ushbu rasmni diqqat bilan tahlil qilib, nima borligini batafsil tushuntirib ber (agar masala yoki matn bo'lsa, yechib/o'qib ber).");
 
     try {
       const buffer = await downloadTelegramFile(bestPhoto.file_id);
@@ -1865,12 +2833,12 @@ bot.on('message', async (msg) => {
       const { reply, modelName } = await askGemini(contents, systemPrompt);
       console.log(`[${chatId}] Rasm tahlil qilindi (${modelName})`);
 
-      pushHistory(chatId, 'user', `[Foydalanuvchi rasm yubordi] ${caption}`);
+      pushHistory(chatId, 'user', `[Image] ${caption}`);
       pushHistory(chatId, 'model', reply);
-      await sendFormattedMessage(chatId, reply, replyToId);
+      await sendFormattedMessage(chatId, reply, replyToId, getStudyActionMarkup(lang));
     } catch (err) {
       console.error("Rasm xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Rasmni tahlil qilishda xatolik: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка анализа фото: " : "⚠️ Rasmni tahlil qilishda xatolik: ") + err.message);
     }
     return;
   }
@@ -1880,12 +2848,19 @@ bot.on('message', async (msg) => {
     bot.sendChatAction(chatId, 'typing');
     const media = msg.voice || msg.audio;
     if (media.file_size && media.file_size > MAX_FILE_BYTES) {
-      return bot.sendMessage(chatId, "⚠️ Audio fayl juda katta (15 MB dan oshmasligi kerak).");
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? "⚠️ Аудиофайл слишком большой (не более 15 МБ)."
+          : "⚠️ Audio fayl juda katta (15 MB dan oshmasligi kerak)."
+      );
     }
 
     const mimeType = media.mime_type || (msg.voice ? 'audio/ogg' : 'audio/mpeg');
     const cleanCaption = stripBotMention(msg.caption || '');
-    const promptText = cleanCaption || "Ushbu ovozli xabarni diqqat bilan tingla, unda aytilgan savol yoki topshiriqqa to'liq javob ber.";
+    const promptText = cleanCaption || (lang === 'ru'
+      ? "Внимательно прослушай это голосовое сообщение и дай полный ответ на вопрос или задание."
+      : "Ushbu ovozli xabarni diqqat bilan tingla, unda aytilgan savol yoki topshiriqqa to'liq javob ber.");
 
     try {
       const buffer = await downloadTelegramFile(media.file_id);
@@ -1904,12 +2879,12 @@ bot.on('message', async (msg) => {
       const { reply, modelName } = await askGemini(contents, systemPrompt);
       console.log(`[${chatId}] Ovozli xabar eshitildi (${modelName})`);
 
-      pushHistory(chatId, 'user', `[Foydalanuvchi ovozli xabar yubordi]`);
+      pushHistory(chatId, 'user', `[Voice message]`);
       pushHistory(chatId, 'model', reply);
       await sendFormattedMessage(chatId, reply, replyToId);
     } catch (err) {
       console.error("Audio xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Ovozli xabarni tushunishda xatolik: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка распознавания аудио: " : "⚠️ Ovozli xabarni tushunishda xatolik: ") + err.message);
     }
     return;
   }
@@ -1922,7 +2897,12 @@ bot.on('message', async (msg) => {
     const mimeType = doc.mime_type || '';
 
     if (doc.file_size && doc.file_size > MAX_FILE_BYTES) {
-      return bot.sendMessage(chatId, "⚠️ Hujjat hajmi 15 MB dan kichik bo'lishi kerak.");
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? "⚠️ Размер документа не должен превышать 15 МБ."
+          : "⚠️ Hujjat hajmi 15 MB dan kichik bo'lishi kerak."
+      );
     }
 
     const isPdf = mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf');
@@ -1933,14 +2913,18 @@ bot.on('message', async (msg) => {
     if (!isPdf && !isTextLike) {
       return bot.sendMessage(
         chatId,
-        "⚠️ Hozircha faqat <b>PDF</b> va matn/kod fayllarini (<code>.txt</code>, <code>.csv</code>, <code>.json</code>, <code>.py</code>, <code>.js</code> va h.k.) o'qiy olaman.\n" +
-        "Agar faylingiz Word (.docx) bo'lsa, uni PDF qilib saqlab yuboring.",
+        lang === 'ru'
+          ? "⚠️ Пока я умею читать только <b>PDF</b> и текстовые/кодовые файлы (<code>.txt</code>, <code>.csv</code>, <code>.json</code>, <code>.py</code>, <code>.js</code> и др.).\nЕсли у вас Word (.docx), сохраните его как PDF и отправьте."
+          : "⚠️ Hozircha faqat <b>PDF</b> va matn/kod fayllarini (<code>.txt</code>, <code>.csv</code>, <code>.json</code>, <code>.py</code>, <code>.js</code> va h.k.) o'qiy olaman.\n" +
+            "Agar faylingiz Word (.docx) bo'lsa, uni PDF qilib saqlab yuboring.",
         { parse_mode: 'HTML' }
       );
     }
 
     const cleanCaption = stripBotMention(msg.caption || '');
-    const promptText = cleanCaption || `Ushbu "${fileName}" faylini o'qib, mazmunini qisqacha va tushunarli tahlil qilib ber.`;
+    const promptText = cleanCaption || (lang === 'ru'
+      ? `Прочитай этот файл "${fileName}" и сделай краткий, понятный разбор его содержания.`
+      : `Ushbu "${fileName}" faylini o'qib, mazmunini qisqacha va tushunarli tahlil qilib ber.`);
 
     try {
       const buffer = await downloadTelegramFile(doc.file_id);
@@ -1951,19 +2935,19 @@ bot.on('message', async (msg) => {
             { inlineData: { mimeType: 'application/pdf', data: buffer.toString('base64') } }
           ]
         : [
-            { text: `${promptText}\n\n--- Fayl (${fileName}) tarkibi ---\n${buffer.toString('utf8').slice(0, 60000)}` }
+            { text: `${promptText}\n\n--- File (${fileName}) content ---\n${buffer.toString('utf8').slice(0, 60000)}` }
           ];
 
       const contents = [...history, { role: 'user', parts: userParts }];
       const { reply, modelName } = await askGemini(contents, systemPrompt);
       console.log(`[${chatId}] Hujjat tahlil qilindi: ${fileName} (${modelName})`);
 
-      pushHistory(chatId, 'user', `[Foydalanuvchi "${fileName}" faylini yubordi] ${promptText}`);
+      pushHistory(chatId, 'user', `[Document "${fileName}"] ${promptText}`);
       pushHistory(chatId, 'model', reply);
-      await sendFormattedMessage(chatId, reply, replyToId);
+      await sendFormattedMessage(chatId, reply, replyToId, getStudyActionMarkup(lang));
     } catch (err) {
       console.error("Hujjat xatosi:", err.message);
-      bot.sendMessage(chatId, "⚠️ Hujjatni o'qishda xatolik: " + err.message);
+      bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Ошибка чтения документа: " : "⚠️ Hujjatni o'qishda xatolik: ") + err.message);
     }
     return;
   }
@@ -1979,13 +2963,13 @@ bot.on('message', async (msg) => {
 
   try {
     const { reply, modelName } = await askGemini(history, systemPrompt);
-    console.log(`[${chatId}] Javob berildi (${modelName}, rejim: ${getMode(chatId)})`);
+    console.log(`[${chatId}] Javob berildi (${modelName}, rejim: ${getMode(chatId)}, til: ${lang})`);
 
     pushHistory(chatId, 'user', userText);
     pushHistory(chatId, 'model', reply);
     await sendFormattedMessage(chatId, reply, replyToId);
   } catch (error) {
     console.error("Xatolik:", error.message);
-    bot.sendMessage(chatId, "⚠️ Xatolik yuz berdi: " + error.message);
+    bot.sendMessage(chatId, (lang === 'ru' ? "⚠️ Произошла ошибка: " : "⚠️ Xatolik yuz berdi: ") + error.message);
   }
 });
