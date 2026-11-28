@@ -1,6 +1,12 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const TelegramBot = require('node-telegram-bot-api');
+
+const SCHEDULES = require('./schedules.json');
+const GROUP_NAMES = Object.keys(SCHEDULES);
+const USER_SCHEDULES_FILE = path.join(__dirname, 'user_schedules.json');
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const apiKey = process.env.GEMINI_API_KEY;
@@ -155,6 +161,7 @@ console.log("======================================");
 
 // Telegram chap tomondagi Menu tugmasini sozlash
 bot.setMyCommands([
+  { command: 'jadval', description: '📅 Dars jadvali (guruh tanlash va ko‘rish)' },
   { command: 'mode', description: "🎭 Rejimni tanlash (O'qituvchi, Dasturchi...)" },
   { command: 'test', description: '📝 Interaktiv test / viktorina (/test Fizika)' },
   { command: 'eslat', description: '⏰ Eslatma qo‘yish (/eslat 15m Dars)' },
@@ -169,9 +176,9 @@ bot.setMyCommands([
 // Shaxsiy chatdagi pastki doimiy tezkor tugmalar
 const MAIN_KEYBOARD = {
   keyboard: [
-    ['🎭 Rejim tanlash', '🧹 Yangi suhbat'],
+    ['📅 Dars jadvali', '🎭 Rejim tanlash'],
     ['📝 Test (Viktorina)', '💱 Valyuta kursi'],
-    ['👤 Profil', 'ℹ️ Yordam']
+    ['🧹 Yangi suhbat', '👤 Profil', 'ℹ️ Yordam']
   ],
   resize_keyboard: true
 };
@@ -442,6 +449,7 @@ Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
 • 🖼 <b>Rasm tahlili:</b> rasm yuboring — o'qib, masalani yechib beraman
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
 • 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman
+• 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (har kuni 07:30 da eslatma!)
 • 🔊 <b>Ovozli javob & Eksport:</b> javoblarni ovozda eshitish, <b>Word (.doc)</b> yoki <b>.txt</b> yuklash
 • 📝 <b>/test [mavzu]</b> — Interaktiv Telegram viktorina (Quiz)
 • ⏰ <b>/eslat [vaqt] [matn]</b> — Aqlli eslatmalar (masalan: <code>/eslat 15m Dars</code>)
@@ -757,7 +765,276 @@ function handleProfileCommand(msg, argText) {
   bot.sendMessage(chatId, `✅ Profilingiz saqlandi!\nEndi barcha javoblarni shunga moslashtirib beraman.`, { parse_mode: 'HTML' });
 }
 
+// ==================== DARS JADVALI MODULI ====================
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+const DAY_LABELS_UZ = {
+  Monday: 'Dushanba',
+  Tuesday: 'Seshanba',
+  Wednesday: 'Chorshanba',
+  Thursday: 'Payshanba',
+  Friday: 'Juma',
+  Saturday: 'Shanba',
+  Sunday: 'Yakshanba'
+};
+const DAY_SHORT_UZ = {
+  Monday: 'Du',
+  Tuesday: 'Se',
+  Wednesday: 'Cho',
+  Thursday: 'Pa',
+  Friday: 'Ju'
+};
+
+const SCHEDULE_CATEGORIES = [
+  { key: 'yuris', label: '⚖️ Yurisprudensiya', match: /yuris|юрисп/i },
+  { key: 'iqt', label: '📊 Iqtisodiyot & Turizm', match: /iqtisod|эконом|turizm|туризм/i },
+  { key: 'it', label: '💻 IT & Kiberxavfsizlik', match: /axborot|sun'iy|кибер|искусств/i },
+  { key: 'arx', label: '🏛 Arxitektura', match: /arxitekt|архитект/i },
+  { key: 'lang', label: '🌐 Tillar (EN/AR/ZH/RU)', match: /english|arab|xitoy|русск/i },
+  { key: 'other', label: '📰 Jurnalistika & Pedagogika', match: /jurnalist|boshlang/i }
+];
+
+function loadSchedulePrefs() {
+  try {
+    if (fs.existsSync(USER_SCHEDULES_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(USER_SCHEDULES_FILE, 'utf8'));
+      return new Map(Object.entries(raw));
+    }
+  } catch (err) {
+    console.warn("user_schedules.json o'qishda xato:", err.message);
+  }
+  return new Map();
+}
+
+const userSchedulePrefs = loadSchedulePrefs();
+
+function saveSchedulePrefs() {
+  try {
+    const obj = Object.fromEntries(userSchedulePrefs);
+    fs.writeFileSync(USER_SCHEDULES_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch (err) {
+    console.warn("user_schedules.json saqlashda xato:", err.message);
+  }
+}
+
+function getTashkentTimeInfo() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Tashkent',
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  const hour = map.hour === '24' ? '00' : map.hour;
+  return {
+    weekday: map.weekday,
+    dateStr: `${map.year}-${map.month}-${map.day}`,
+    hour,
+    minute: map.minute,
+    hhmm: `${hour}:${map.minute}`
+  };
+}
+
+function getTomorrowDay(todayWeekday) {
+  const order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const idx = order.indexOf(todayWeekday);
+  return idx === -1 ? 'Monday' : order[(idx + 1) % 7];
+}
+
+function formatDayScheduleText(groupName, dayName, isMorningNotice = false) {
+  const groupData = SCHEDULES[groupName];
+  if (!groupData) return "⚠️ Guruh topilmadi.";
+
+  const dayUz = DAY_LABELS_UZ[dayName] || dayName;
+  const lessons = groupData[dayName] || [];
+  const headerPrefix = isMorningNotice
+    ? `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`
+    : `📅 <b>Dars jadvali</b>`;
+
+  let text = `${headerPrefix}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayUz}</b>\n\n`;
+
+  if (lessons.length === 0) {
+    text += `🎉 <b>${dayUz}</b> kuni darslar yo'q (dam olish / mustaqil kun).`;
+    return text;
+  }
+
+  lessons.forEach((item, i) => {
+    const typeTag = item.type ? ` <i>(${escapeHtml(item.type)})</i>` : '';
+    const roomLine = item.room ? `\n   🚪 Xona: <b>${escapeHtml(item.room)}</b>` : '';
+    const teacherLine = item.teacher ? `\n   👨‍🏫 Ustoz: ${escapeHtml(item.teacher)}` : '';
+    text += `${i + 1}. ⏰ <b>${escapeHtml(item.time)}</b>\n   📚 <b>${escapeHtml(item.subject)}</b>${typeTag}${teacherLine}${roomLine}\n\n`;
+  });
+
+  return text.trim();
+}
+
+function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
+  const pref = userSchedulePrefs.get(String(chatId)) || {};
+  const notifyOn = pref.notify !== false;
+  const { weekday } = getTashkentTimeInfo();
+  const tomorrow = getTomorrowDay(weekday);
+
+  const dayButtons = WEEKDAYS.map((day) => ({
+    text: (day === activeDay ? '• ' : '') + DAY_SHORT_UZ[day],
+    callback_data: `sch:d:${groupIdx}:${day}`
+  }));
+
+  return {
+    inline_keyboard: [
+      [
+        { text: '📅 Bugun', callback_data: `sch:d:${groupIdx}:${weekday}` },
+        { text: '⏭ Ertaga', callback_data: `sch:d:${groupIdx}:${tomorrow}` }
+      ],
+      dayButtons,
+      [
+        { text: notifyOn ? '🔔 07:30 Eslatma: Yoqilgan' : "🔕 07:30 Eslatma: O'chirilgan", callback_data: `sch:n:${groupIdx}` }
+      ],
+      [
+        { text: "🔄 Guruhni o'zgartirish", callback_data: 'sch:cats' }
+      ]
+    ]
+  };
+}
+
+function buildCategoryKeyboard() {
+  const rows = [];
+  for (let i = 0; i < SCHEDULE_CATEGORIES.length; i += 2) {
+    const row = [{
+      text: SCHEDULE_CATEGORIES[i].label,
+      callback_data: `sch:c:${i}`
+    }];
+    if (SCHEDULE_CATEGORIES[i + 1]) {
+      row.push({
+        text: SCHEDULE_CATEGORIES[i + 1].label,
+        callback_data: `sch:c:${i + 1}`
+      });
+    }
+    rows.push(row);
+  }
+  return { inline_keyboard: rows };
+}
+
+function buildGroupsInCategoryKeyboard(catIdx) {
+  const cat = SCHEDULE_CATEGORIES[catIdx];
+  const matched = [];
+  GROUP_NAMES.forEach((name, idx) => {
+    if (cat && cat.match.test(name)) {
+      matched.push({ name, idx });
+    }
+  });
+
+  const rows = [];
+  for (let i = 0; i < matched.length; i += 2) {
+    const row = [{
+      text: matched[i].name,
+      callback_data: `sch:g:${matched[i].idx}`
+    }];
+    if (matched[i + 1]) {
+      row.push({
+        text: matched[i + 1].name,
+        callback_data: `sch:g:${matched[i + 1].idx}`
+      });
+    }
+    rows.push(row);
+  }
+  rows.push([{ text: '⬅️ Yo‘nalishlarga qaytish', callback_data: 'sch:cats' }]);
+  return { inline_keyboard: rows };
+}
+
+function handleScheduleCommand(msg, queryArg = '') {
+  const chatId = msg.chat.id;
+  const search = (queryArg || '').trim().toLowerCase();
+
+  if (search) {
+    const matches = [];
+    GROUP_NAMES.forEach((name, idx) => {
+      if (name.toLowerCase().includes(search)) matches.push({ name, idx });
+    });
+
+    if (matches.length === 1) {
+      const idx = matches[0].idx;
+      const existing = userSchedulePrefs.get(String(chatId)) || {};
+      userSchedulePrefs.set(String(chatId), { groupIdx: idx, notify: existing.notify !== false });
+      saveSchedulePrefs();
+
+      const { weekday } = getTashkentTimeInfo();
+      return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[idx], weekday), {
+        parse_mode: 'HTML',
+        reply_markup: buildScheduleKeyboard(chatId, idx, weekday)
+      });
+    }
+
+    if (matches.length > 1) {
+      const rows = matches.slice(0, 12).map((m) => ([{
+        text: m.name,
+        callback_data: `sch:g:${m.idx}`
+      }]));
+      return bot.sendMessage(chatId, "🔍 Bir nechta guruh topildi, o'zingiznikini tanlang:", {
+        reply_markup: { inline_keyboard: rows }
+      });
+    }
+
+    return bot.sendMessage(chatId, `⚠️ "${escapeHtml(queryArg)}" bo'yicha guruh topilmadi. Ro'yxatdan tanlang:`, {
+      parse_mode: 'HTML',
+      reply_markup: buildCategoryKeyboard()
+    });
+  }
+
+  const pref = userSchedulePrefs.get(String(chatId));
+  if (pref && Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]) {
+    const { weekday } = getTashkentTimeInfo();
+    return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[pref.groupIdx], weekday), {
+      parse_mode: 'HTML',
+      reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
+    });
+  }
+
+  return bot.sendMessage(
+    chatId,
+    "📅 <b>Dars jadvali</b>\n\nO'z yo'nalishingiz va guruhingizni tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
+    { parse_mode: 'HTML', reply_markup: buildCategoryKeyboard() }
+  );
+}
+
+// Har kuni ertalab soat 07:30 da (Toshkent vaqti) dars jadvalini yuborish
+let lastMorningSentDate = '';
+setInterval(async () => {
+  try {
+    const { weekday, dateStr, hour, minute } = getTashkentTimeInfo();
+    if (hour === '07' && minute === '30' && WEEKDAYS.includes(weekday) && lastMorningSentDate !== dateStr) {
+      lastMorningSentDate = dateStr;
+      console.log(`🌅 07:30 tonggi dars jadvali tarqatilmoqda (${dateStr}, ${weekday})...`);
+
+      for (const [chatId, pref] of userSchedulePrefs.entries()) {
+        if (pref.notify === false) continue;
+        const groupName = GROUP_NAMES[pref.groupIdx];
+        if (!groupName) continue;
+
+        const text = formatDayScheduleText(groupName, weekday, true);
+        await bot.sendMessage(chatId, text, {
+          parse_mode: 'HTML',
+          reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
+        }).catch((err) => {
+          console.warn(`07:30 eslatma xatosi (${chatId}):`, err.message);
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("Morning scheduler xatosi:", err.message);
+  }
+}, 30 * 1000);
+
 // Buyruqlar
+bot.onText(/^\/jadval(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleScheduleCommand(msg, match[1]);
+});
 bot.onText(/^\/(start|help)(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   sendWelcome(msg);
@@ -811,6 +1088,95 @@ bot.on('callback_query', async (query) => {
 
   if (!isAuthorized(userId)) {
     return bot.answerCallbackQuery(query.id, { text: "⛔ Bu shaxsiy bot!", show_alert: true });
+  }
+
+  // 0. Dars jadvali tugmalari (sch:...)
+  if (data.startsWith('sch:')) {
+    const parts = data.split(':');
+    const action = parts[1];
+
+    if (action === 'cats') {
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        "📅 <b>Yo'nalishingizni tanlang:</b>",
+        {
+          chat_id: chatId,
+          message_id: query.message.message_id,
+          parse_mode: 'HTML',
+          reply_markup: buildCategoryKeyboard()
+        }
+      );
+    }
+
+    if (action === 'c') {
+      const catIdx = parseInt(parts[2], 10);
+      const cat = SCHEDULE_CATEGORIES[catIdx];
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        `🎓 <b>${cat ? cat.label : 'Guruhlar'}</b>\nGuruhingizni tanlang:`,
+        {
+          chat_id: chatId,
+          message_id: query.message.message_id,
+          parse_mode: 'HTML',
+          reply_markup: buildGroupsInCategoryKeyboard(catIdx)
+        }
+      );
+    }
+
+    if (action === 'g') {
+      const groupIdx = parseInt(parts[2], 10);
+      const groupName = GROUP_NAMES[groupIdx];
+      if (!groupName) return bot.answerCallbackQuery(query.id, { text: "Guruh topilmadi." });
+
+      const existing = userSchedulePrefs.get(String(chatId)) || {};
+      userSchedulePrefs.set(String(chatId), { groupIdx, notify: existing.notify !== false });
+      saveSchedulePrefs();
+
+      await bot.answerCallbackQuery(query.id, { text: `Tanlandi: ${groupName}` });
+      const { weekday } = getTashkentTimeInfo();
+      return bot.editMessageText(formatDayScheduleText(groupName, weekday), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildScheduleKeyboard(chatId, groupIdx, weekday)
+      });
+    }
+
+    if (action === 'd') {
+      const groupIdx = parseInt(parts[2], 10);
+      const dayName = parts[3] || 'Monday';
+      const groupName = GROUP_NAMES[groupIdx];
+      if (!groupName) return bot.answerCallbackQuery(query.id, { text: "Guruh topilmadi." });
+
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(formatDayScheduleText(groupName, dayName), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildScheduleKeyboard(chatId, groupIdx, dayName)
+      }).catch(() => {});
+    }
+
+    if (action === 'n') {
+      const groupIdx = parseInt(parts[2], 10);
+      const groupName = GROUP_NAMES[groupIdx];
+      if (!groupName) return bot.answerCallbackQuery(query.id);
+
+      const existing = userSchedulePrefs.get(String(chatId)) || { groupIdx, notify: true };
+      const nextNotify = existing.notify === false;
+      userSchedulePrefs.set(String(chatId), { groupIdx, notify: nextNotify });
+      saveSchedulePrefs();
+
+      await bot.answerCallbackQuery(query.id, {
+        text: nextNotify ? "🔔 07:30 eslatma yoqildi!" : "🔕 07:30 eslatma o'chirildi."
+      });
+      const { weekday } = getTashkentTimeInfo();
+      return bot.editMessageReplyMarkup(buildScheduleKeyboard(chatId, groupIdx, weekday), {
+        chat_id: chatId,
+        message_id: query.message.message_id
+      }).catch(() => {});
+    }
+    return;
   }
 
   // 1. Rejimni o'zgartirish
@@ -958,6 +1324,10 @@ bot.on('message', async (msg) => {
 
   // Shaxsiy chatdagi pastki tugmalar
   if (!isGroupChat(msg) && msg.text) {
+    if (msg.text === '📅 Dars jadvali') {
+      if (!checkAuthOrReject(msg)) return;
+      return handleScheduleCommand(msg, '');
+    }
     if (msg.text === '🎭 Rejim tanlash') {
       if (!checkAuthOrReject(msg)) return;
       return sendModeSelector(chatId);
