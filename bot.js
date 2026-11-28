@@ -652,7 +652,12 @@ function checkAuthOrReject(msg) {
 
 function sendLanguagePicker(chatId, showWelcomeAfter = false, editMessageId = null) {
   const suffix = showWelcomeAfter ? ':welcome' : '';
+  const header = showWelcomeAfter
+    ? "🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti</b>\n" +
+      "<i>Международный университет социальных инноваций</i>\n\n"
+    : "";
   const text =
+    header +
     "🌐 <b>Tilni tanlang / Выберите язык:</b>\n\n" +
     "🇺🇿 O'zbek tili — <i>Lotin yoki Кирилл alifbosida</i>\n" +
     "🇷🇺 Русский язык — <i>бот будет работать на русском</i>";
@@ -801,7 +806,8 @@ function sendWelcome(msg) {
   const welcomeText = lang === 'ru'
     ? `<b>Привет, ${escapeHtml(firstName)}! 👋</b>
 
-Я многофункциональный ИИ-помощник для студентов на базе Google Gemini.
+🎓 <b>Международный университет социальных инноваций</b> — умный ИИ-помощник для студентов.
+Расписание пар (${GROUP_NAMES.length} групп), свободные аудитории, расписание преподавателей, калькулятор GPA и все учебные инструменты в одном месте.
 
 <b>Мои возможности:</b>
 • 💬 Отвечаю на любые учебные и общие вопросы
@@ -828,7 +834,8 @@ function sendWelcome(msg) {
 <b>Текущий режим:</b> ${currentMode}`
     : `<b>Salom, ${escapeHtml(firstName)}! 👋</b>
 
-Men Google Gemini AI asosidagi ko'p funksiyali yordamchingizman.
+🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti</b> — talabalar uchun aqlli AI yordamchi bot.
+Dars jadvali (${GROUP_NAMES.length} ta guruh), bo'sh xonalar, ustozlar jadvali, GPA kalkulyatori va o'qishda yordam beradigan barcha vositalar bir joyda.
 
 <b>Imkoniyatlarim:</b>
 • 💬 Istalgan savolga javob beraman
