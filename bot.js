@@ -3,9 +3,22 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const TelegramBot = require('node-telegram-bot-api');
+const XLSX = require('xlsx');
 
-const SCHEDULES = require('./schedules.json');
-const GROUP_NAMES = Object.keys(SCHEDULES);
+const SCHEDULES_FILE = path.join(__dirname, 'schedules.json');
+const SCHEDULES_BACKUP_FILE = path.join(__dirname, 'schedules.backup.json');
+
+function loadSchedulesFromDisk() {
+  try {
+    return JSON.parse(fs.readFileSync(SCHEDULES_FILE, 'utf8'));
+  } catch (err) {
+    console.error("schedules.json o'qishda xato:", err.message);
+    return {};
+  }
+}
+
+let SCHEDULES = loadSchedulesFromDisk();
+let GROUP_NAMES = Object.keys(SCHEDULES);
 const USER_SCHEDULES_FILE = path.join(__dirname, 'user_schedules.json');
 const USER_PROFILES_FILE = path.join(__dirname, 'user_profiles.json');
 const {
@@ -45,6 +58,20 @@ const ALLOWED_IDS = new Set(
     .map((id) => id.trim())
     .filter(Boolean)
 );
+
+const ADMIN_IDS = new Set(
+  (process.env.ADMIN_USER_IDS || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+);
+
+function isAdmin(userId) {
+  const idStr = String(userId || '');
+  if (ADMIN_IDS.size > 0) return ADMIN_IDS.has(idStr);
+  if (ALLOWED_IDS.size > 0) return ALLOWED_IDS.has(idStr);
+  return false;
+}
 
 const bot = new TelegramBot(token, { polling: true });
 
@@ -134,6 +161,7 @@ const chatModes = new Map();
 const sentRawMessages = new Map();
 const activeReminders = new Map();
 const pendingProfileEdit = new Map();
+const pendingScheduleUpload = new Map();
 
 function loadUserProfiles() {
   try {
@@ -1405,19 +1433,20 @@ function checkRateLimit(userId, chatId) {
 
 // ==================== BO'SH XONALAR MODULI (/xona) ====================
 const TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
-const ALL_ROOMS = (() => {
+function computeAllRooms(schedulesObj) {
   const set = new Set();
-  for (const g of Object.values(SCHEDULES)) {
+  for (const g of Object.values(schedulesObj)) {
     for (const lessons of Object.values(g)) {
       for (const l of lessons) {
-        if (l.room && /^\d+$/.test(l.room.trim())) {
-          set.add(l.room.trim());
+        if (l.room && /^\d+$/.test(String(l.room).trim())) {
+          set.add(String(l.room).trim());
         }
       }
     }
   }
   return [...set].sort((a, b) => Number(a) - Number(b));
-})();
+}
+let ALL_ROOMS = computeAllRooms(SCHEDULES);
 
 function getActiveOrNextSlot(hhmm) {
   for (const slot of TIME_SLOTS) {
@@ -1996,7 +2025,172 @@ function buildTeacherIndex() {
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const TEACHERS_LIST = buildTeacherIndex();
+let TEACHERS_LIST = buildTeacherIndex();
+
+// ==================== ADMIN: JADVALNI JONLI YANGILASH ====================
+const EXCEL_DAY_MAP = {
+  monday: 'Monday',
+  dushanba: 'Monday',
+  'понедельник': 'Monday',
+  tuesday: 'Tuesday',
+  seshanba: 'Tuesday',
+  'вторник': 'Tuesday',
+  wednesday: 'Wednesday',
+  chorshanba: 'Wednesday',
+  'среда': 'Wednesday',
+  thursday: 'Thursday',
+  payshanba: 'Thursday',
+  'четверг': 'Thursday',
+  friday: 'Friday',
+  juma: 'Friday',
+  'пятница': 'Friday',
+  saturday: 'Saturday',
+  shanba: 'Saturday',
+  'суббота': 'Saturday'
+};
+
+function parseMatrixExcelBufferToSchedules(buffer) {
+  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const sheetName = workbook.SheetNames[0];
+  if (!sheetName) throw new Error("Excel faylida varaq (sheet) topilmadi.");
+  const sheet = workbook.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+    .map((row) => row.map((cell) => String(cell ?? '').replace(/\s+/g, ' ').trim()));
+
+  const headerIdx = rows.findIndex(
+    (row) => row.length >= 3 && row[0].toLowerCase() === 'sana' && row[1].toLowerCase() === 'vaqt'
+  );
+  if (headerIdx === -1) {
+    throw new Error("'Sana, Vaqt' sarlavha qatori topilmadi (universitet matritsa formati kutilmoqda).");
+  }
+
+  const headerRow = rows[headerIdx];
+  const groupCols = [];
+  for (let col = 2; col < headerRow.length; col += 2) {
+    const gName = headerRow[col];
+    if (gName) groupCols.push({ col, gName });
+  }
+  if (groupCols.length === 0) {
+    throw new Error("Excel sarlavhasida guruh nomlari topilmadi.");
+  }
+
+  const result = {};
+  for (const { gName } of groupCols) {
+    result[gName] = { Monday: [], Tuesday: [], Wednesday: [], Thursday: [], Friday: [] };
+  }
+
+  let currentDay = null;
+  let r = headerIdx + 1;
+  while (r < rows.length) {
+    const subjectRow = rows[r] || [];
+    const dayCell = (subjectRow[0] || '').toLowerCase();
+    if (EXCEL_DAY_MAP[dayCell]) currentDay = EXCEL_DAY_MAP[dayCell];
+
+    const timeClean = (subjectRow[1] || '').replace(/\s+/g, '');
+    if (!timeClean || !currentDay || !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(timeClean)) {
+      r += 1;
+      continue;
+    }
+
+    const teacherRow = rows[r + 1] || [];
+    const metaRow = rows[r + 2] || [];
+
+    for (const { col, gName } of groupCols) {
+      const subject = subjectRow[col] || '';
+      if (!subject) continue;
+
+      const teacher = teacherRow[col] || '';
+      const type = metaRow[col] || '';
+      const room = metaRow[col + 1] || '';
+
+      if (!result[gName][currentDay]) result[gName][currentDay] = [];
+      result[gName][currentDay].push({
+        time: timeClean,
+        subject,
+        teacher,
+        type,
+        room
+      });
+    }
+
+    r += 3;
+  }
+
+  return result;
+}
+
+function validateSchedulesObject(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new Error("Noto'g'ri JSON tuzilmasi (obyekt bo'lishi kerak).");
+  }
+  const groupKeys = Object.keys(obj);
+  if (groupKeys.length === 0) {
+    throw new Error("Jadval bo'sh (hech qanday guruh topilmadi).");
+  }
+  let lessonCount = 0;
+  for (const g of groupKeys) {
+    const days = obj[g];
+    if (!days || typeof days !== 'object') {
+      throw new Error(`"${g}" guruhi ma'lumotlari noto'g'ri formatda.`);
+    }
+    for (const list of Object.values(days)) {
+      if (Array.isArray(list)) lessonCount += list.length;
+    }
+  }
+  if (lessonCount === 0) {
+    throw new Error("Faylda birorta ham dars topilmadi.");
+  }
+  return lessonCount;
+}
+
+function reloadSchedulesInMemory(newSchedulesObj) {
+  validateSchedulesObject(newSchedulesObj);
+  if (fs.existsSync(SCHEDULES_FILE)) {
+    fs.copyFileSync(SCHEDULES_FILE, SCHEDULES_BACKUP_FILE);
+  }
+  fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(newSchedulesObj, null, 2), 'utf8');
+
+  SCHEDULES = newSchedulesObj;
+  GROUP_NAMES = Object.keys(SCHEDULES);
+  ALL_ROOMS = computeAllRooms(SCHEDULES);
+  TEACHERS_LIST = buildTeacherIndex();
+
+  return {
+    groupsCount: GROUP_NAMES.length,
+    roomsCount: ALL_ROOMS.length,
+    teachersCount: TEACHERS_LIST.length
+  };
+}
+
+function handleScheduleUpdateCommand(msg) {
+  const chatId = msg.chat.id;
+  const userId = msg.from?.id;
+  const lang = getLang(chatId);
+
+  if (!isAdmin(userId)) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? `⛔ Эта команда доступна только администратору.\n\nЕсли вы администратор, добавьте в <code>.env</code> (или переменные Render):\n<code>ADMIN_USER_IDS=${userId}</code>`
+        : `⛔ Bu buyruq faqat admin uchun.\n\nAgar admin bo'lsangiz, <code>.env</code> (yoki Render Environment) ga qo'shing:\n<code>ADMIN_USER_IDS=${userId}</code>`,
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  pendingScheduleUpload.set(chatId, true);
+  return bot.sendMessage(
+    chatId,
+    lang === 'ru'
+      ? "📤 <b>Обновление расписания</b>\n\nОтправьте новый файл <b>Excel (.xlsx)</b> или <b>schedules.json</b>.\nБот автоматически проверит файл и обновит расписание, аудитории и преподавателей <b>без перезагрузки</b>."
+      : "📤 <b>Dars jadvalini yangilash</b>\n\nYangi <b>Excel (.xlsx)</b> yoki <b>schedules.json</b> faylini yuboring.\nBot faylni tekshirib, jadval, xonalar va ustozlar ro'yxatini <b>qayta ishga tushirmasdan</b> darhol yangilaydi.",
+    {
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[{ text: lang === 'ru' ? '❌ Отмена' : '❌ Bekor qilish', callback_data: 'cfg:sched_cancel' }]]
+      }
+    }
+  );
+}
 
 function formatTeacherScheduleText(teacherIdx, dayName = 'ALL', lang = 'uz') {
   const teacher = TEACHERS_LIST[teacherIdx];
@@ -2193,6 +2387,23 @@ bot.onText(/^\/(settings|sozlamalar)(?:@\w+)?$/, (msg) => {
   sendSettingsMenu(msg.chat.id, msg.from?.id);
 });
 
+bot.onText(/^\/jadval_yangila(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleScheduleUpdateCommand(msg);
+});
+
+bot.onText(/^\/myid(?:@\w+)?$/, (msg) => {
+  const uid = msg.from?.id;
+  const lang = getLang(msg.chat.id);
+  bot.sendMessage(
+    msg.chat.id,
+    lang === 'ru'
+      ? `🆔 Ваш Telegram ID: <code>${uid}</code>`
+      : `🆔 Sizning Telegram ID raqamingiz: <code>${uid}</code>`,
+    { parse_mode: 'HTML' }
+  );
+});
+
 bot.onText(/^\/clear(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   clearUserHistory(msg);
@@ -2338,6 +2549,12 @@ bot.on('callback_query', async (query) => {
       saveUserProfiles();
       await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🗑 Профиль очищен" : "🗑 Profil tozalandi" });
       return sendSettingsMenu(chatId, userId, query.message.message_id);
+    }
+
+    if (action === 'sched_cancel') {
+      pendingScheduleUpload.delete(chatId);
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Отменено" : "Bekor qilindi" });
+      return bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
     }
     return;
   }
@@ -2889,12 +3106,58 @@ bot.on('message', async (msg) => {
     return;
   }
 
-  // 3. HUJJATLAR (PDF, TXT, kod fayllari)
+  // 3. HUJJATLAR (Admin jadval yangilashi + PDF, TXT, kod fayllari)
   if (msg.document) {
     bot.sendChatAction(chatId, 'typing');
     const doc = msg.document;
     const fileName = doc.file_name || 'fayl';
+    const lowerName = fileName.toLowerCase();
     const mimeType = doc.mime_type || '';
+
+    // Admin tomonidan jadval fayli (.xlsx / .xls / schedules.json) yuborilganda
+    const isScheduleCaption = /\b(jadval|schedule|raspisanie|расписание|yangila)\b/i.test(msg.caption || '');
+    const isScheduleFile = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName === 'schedules.json';
+    if ((pendingScheduleUpload.get(chatId) || (isScheduleCaption && isScheduleFile)) && isAdmin(userId)) {
+      pendingScheduleUpload.delete(chatId);
+      if (!isScheduleFile && !lowerName.endsWith('.json')) {
+        return bot.sendMessage(
+          chatId,
+          lang === 'ru'
+            ? "⚠️ Отправьте файл формата <b>.xlsx</b> или <b>.json</b>."
+            : "⚠️ Faqat <b>.xlsx</b> yoki <b>.json</b> formatidagi jadval faylini yuboring.",
+          { parse_mode: 'HTML' }
+        );
+      }
+      try {
+        const buffer = await downloadTelegramFile(doc.file_id);
+        const newSchedules = lowerName.endsWith('.json')
+          ? JSON.parse(buffer.toString('utf8'))
+          : parseMatrixExcelBufferToSchedules(buffer);
+        const stats = reloadSchedulesInMemory(newSchedules);
+        return bot.sendMessage(
+          chatId,
+          lang === 'ru'
+            ? `✅ <b>Расписание успешно обновлено без перезагрузки!</b>\n\n` +
+              `🎓 Групп: <b>${stats.groupsCount}</b>\n` +
+              `🚪 Аудиторий: <b>${stats.roomsCount}</b>\n` +
+              `👨‍🏫 Преподавателей: <b>${stats.teachersCount}</b>\n\n` +
+              `<i>Теперь команды /jadval, /xona и /ustoz используют новые данные.</i>`
+            : `✅ <b>Dars jadvali qayta ishga tushirmasdan muvaffaqiyatli yangilandi!</b>\n\n` +
+              `🎓 Guruhlar: <b>${stats.groupsCount} ta</b>\n` +
+              `🚪 Xonalar: <b>${stats.roomsCount} ta</b>\n` +
+              `👨‍🏫 O'qituvchilar: <b>${stats.teachersCount} nafar</b>\n\n` +
+              `<i>Endi /jadval, /xona va /ustoz buyruqlari yangi ma'lumotlar bilan ishlaydi.</i>`,
+          { parse_mode: 'HTML' }
+        );
+      } catch (err) {
+        console.error("Jadval yangilash xatosi:", err.message);
+        return bot.sendMessage(
+          chatId,
+          (lang === 'ru' ? "⚠️ Ошибка при обновлении расписания: " : "⚠️ Jadvalni yangilashda xatolik: ") + escapeHtml(err.message),
+          { parse_mode: 'HTML' }
+        );
+      }
+    }
 
     if (doc.file_size && doc.file_size > MAX_FILE_BYTES) {
       return bot.sendMessage(
