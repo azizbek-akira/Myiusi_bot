@@ -47,6 +47,16 @@ function setLang(chatId, lang) {
   return normalized;
 }
 
+function getLangStats() {
+  const counts = { uz: 0, uz_cyrl: 0, ru: 0 };
+  for (const val of userLangs.values()) {
+    if (val === 'ru') counts.ru += 1;
+    else if (val === 'uz_cyrl') counts.uz_cyrl += 1;
+    else counts.uz += 1;
+  }
+  return counts;
+}
+
 // ==================== O'ZBEK LOTIN -> KIRILL TRANSLITERATSIYA ====================
 const UZ_DIGRAPHS = [
   [/O['‘ʻʼ’`]/g, 'Ў'],
@@ -459,6 +469,7 @@ module.exports = {
   isRussian,
   hasSelectedLang,
   setLang,
+  getLangStats,
   toUzbekCyrillicHtml,
   localizeText,
   localizeMarkup,

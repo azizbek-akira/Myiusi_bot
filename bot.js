@@ -21,10 +21,14 @@ let SCHEDULES = loadSchedulesFromDisk();
 let GROUP_NAMES = Object.keys(SCHEDULES);
 const USER_SCHEDULES_FILE = path.join(__dirname, 'user_schedules.json');
 const USER_PROFILES_FILE = path.join(__dirname, 'user_profiles.json');
+const BOT_STATS_FILE = path.join(__dirname, 'bot_stats.json');
+const BLOCKED_USERS_FILE = path.join(__dirname, 'blocked_users.json');
+const BOT_STARTED_AT = Date.now();
 const {
   getLang,
   hasSelectedLang,
   setLang,
+  getLangStats,
   localizeText,
   localizeMarkup,
   MODES_BY_LANG,
@@ -186,6 +190,129 @@ function saveUserProfiles() {
   }
 }
 
+function loadBlockedUsers() {
+  try {
+    if (fs.existsSync(BLOCKED_USERS_FILE)) {
+      const arr = JSON.parse(fs.readFileSync(BLOCKED_USERS_FILE, 'utf8'));
+      if (Array.isArray(arr)) return new Set(arr.map(String));
+    }
+  } catch (err) {
+    console.warn("blocked_users.json o'qishda xato:", err.message);
+  }
+  return new Set();
+}
+
+const blockedUsers = loadBlockedUsers();
+
+function saveBlockedUsers() {
+  try {
+    fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify([...blockedUsers], null, 2), 'utf8');
+  } catch (err) {
+    console.warn("blocked_users.json saqlashda xato:", err.message);
+  }
+}
+
+function banUserById(targetId) {
+  const uid = String(targetId || '').trim();
+  if (!uid || isAdmin(uid)) return false;
+  blockedUsers.add(uid);
+  saveBlockedUsers();
+  if (userSchedulePrefs.delete(uid)) saveSchedulePrefs();
+  chatHistories.delete(Number(uid));
+  chatHistories.delete(uid);
+  return true;
+}
+
+function unbanUserById(targetId) {
+  const uid = String(targetId || '').trim();
+  if (!uid) return false;
+  const removed = blockedUsers.delete(uid);
+  if (removed) saveBlockedUsers();
+  return removed;
+}
+
+// ==================== STATISTIKA VA BOSHQARUV MODULI (/stat) ====================
+function loadBotStats() {
+  try {
+    if (fs.existsSync(BOT_STATS_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(BOT_STATS_FILE, 'utf8'));
+      return {
+        totalActions: Number(raw.totalActions) || 0,
+        users: (raw.users && typeof raw.users === 'object') ? raw.users : {},
+        commands: (raw.commands && typeof raw.commands === 'object') ? raw.commands : {},
+        daily: (raw.daily && typeof raw.daily === 'object') ? raw.daily : {}
+      };
+    }
+  } catch (err) {
+    console.warn("bot_stats.json o'qishda xato:", err.message);
+  }
+  return { totalActions: 0, users: {}, commands: {}, daily: {} };
+}
+
+let botStats = loadBotStats();
+let statsSaveTimer = null;
+
+function saveBotStatsImmediate() {
+  if (statsSaveTimer) {
+    clearTimeout(statsSaveTimer);
+    statsSaveTimer = null;
+  }
+  try {
+    fs.writeFileSync(BOT_STATS_FILE, JSON.stringify(botStats, null, 2), 'utf8');
+  } catch (err) {
+    console.warn("bot_stats.json saqlashda xato:", err.message);
+  }
+}
+
+function scheduleBotStatsSave() {
+  if (statsSaveTimer) return;
+  statsSaveTimer = setTimeout(() => {
+    statsSaveTimer = null;
+    saveBotStatsImmediate();
+  }, 5000);
+}
+
+function trackStat(msgOrFrom, featureKey) {
+  try {
+    const from = msgOrFrom?.from || msgOrFrom;
+    const uid = String(from?.id || '');
+    if (!uid) return;
+    const { dateStr } = getTashkentTimeInfo();
+
+    botStats.totalActions += 1;
+    botStats.commands[featureKey] = (botStats.commands[featureKey] || 0) + 1;
+    botStats.daily[dateStr] = (botStats.daily[dateStr] || 0) + 1;
+
+    // Oxirgi 30 kunni saqlaymiz
+    const dailyKeys = Object.keys(botStats.daily).sort();
+    while (dailyKeys.length > 30) {
+      const oldest = dailyKeys.shift();
+      delete botStats.daily[oldest];
+    }
+
+    const prev = botStats.users[uid];
+    const name = [from.first_name, from.last_name].filter(Boolean).join(' ').trim() || 'User';
+    if (!prev) {
+      botStats.users[uid] = {
+        name,
+        username: from.username || '',
+        firstSeen: dateStr,
+        lastSeen: dateStr,
+        actions: 1
+      };
+    } else {
+      prev.name = name;
+      if (from.username) prev.username = from.username;
+      prev.lastSeen = dateStr;
+      prev.actions = (prev.actions || 0) + 1;
+    }
+
+    scheduleBotStatsSave();
+  } catch {
+    // Statistikadagi xato bot ishiga ta'sir qilmasligi kerak
+  }
+}
+
 function rememberSentMessage(messageId, rawText) {
   if (!messageId || !rawText) return;
   sentRawMessages.set(messageId, rawText);
@@ -232,8 +359,10 @@ function getSystemPrompt(chatId, userId, overrideMode = null) {
 }
 
 function isAuthorized(userId) {
+  const idStr = String(userId || '');
+  if (blockedUsers.has(idStr) && !isAdmin(userId)) return false;
   if (ALLOWED_IDS.size === 0) return true;
-  return ALLOWED_IDS.has(String(userId));
+  return ALLOWED_IDS.has(idStr);
 }
 
 function isGroupChat(msg) {
@@ -502,6 +631,16 @@ function checkAuthOrReject(msg) {
   if (isAuthorized(userId)) return true;
 
   if (!isGroupChat(msg)) {
+    const lang = getLang(msg.chat.id);
+    if (blockedUsers.has(String(userId))) {
+      bot.sendMessage(
+        msg.chat.id,
+        lang === 'ru'
+          ? "⛔ Вы заблокированы администратором и не можете пользоваться ботом."
+          : "⛔ Siz admin tomonidan botdan chiqarib yuborilgansiz."
+      ).catch(() => {});
+      return false;
+    }
     bot.sendMessage(
       msg.chat.id,
       `⛔ Kechirasiz, bu shaxsiy bot.\nRuxsat olish uchun adminstratorga o'z ID raqamingizni yuboring:\n<code>${userId}</code>`,
@@ -2404,6 +2543,273 @@ bot.onText(/^\/myid(?:@\w+)?$/, (msg) => {
   );
 });
 
+function formatUptime(ms, lang = 'uz') {
+  const totalSec = Math.floor(ms / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  if (lang === 'ru') {
+    return `${days > 0 ? days + ' дн ' : ''}${hrs} ч ${mins} мин`;
+  }
+  return `${days > 0 ? days + ' kun ' : ''}${hrs} soat ${mins} daq`;
+}
+
+function formatStatsDashboard(lang = 'uz') {
+  const { dateStr } = getTashkentTimeInfo();
+  const usersArr = Object.values(botStats.users || {});
+  const totalUsers = usersArr.length;
+  const activeToday = usersArr.filter((u) => u.lastSeen === dateStr).length;
+  const todayActions = botStats.daily[dateStr] || 0;
+
+  const langCounts = getLangStats();
+  let morningOnCount = 0;
+  let beforeOnCount = 0;
+  const groupCounts = {};
+  for (const pref of userSchedulePrefs.values()) {
+    if (pref.notify !== false) morningOnCount += 1;
+    if (pref.beforeLesson === true) beforeOnCount += 1;
+    const gName = Number.isInteger(pref.groupIdx) ? GROUP_NAMES[pref.groupIdx] : null;
+    if (gName) groupCounts[gName] = (groupCounts[gName] || 0) + 1;
+  }
+
+  const topCommands = Object.entries(botStats.commands || {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 7)
+    .map(([k, v]) => `  • <code>${escapeHtml(k)}</code>: <b>${v}</b>`)
+    .join('\n') || (lang === 'ru' ? '  <i>Пока нет данных</i>' : '  <i>Hozircha ma’lumot yo‘q</i>');
+
+  const topGroups = Object.entries(groupCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([g, c]) => `  • ${escapeHtml(g)}: <b>${c}</b>`)
+    .join('\n') || (lang === 'ru' ? '  <i>Группы ещё не выбраны</i>' : '  <i>Hali guruh tanlanmagan</i>');
+
+  const uptimeStr = formatUptime(Date.now() - BOT_STARTED_AT, lang);
+
+  if (lang === 'ru') {
+    return `📊 <b>Панель статистики и управления</b>\n\n` +
+      `👥 <b>Пользователи:</b>\n` +
+      `  • Всего в базе: <b>${totalUsers}</b>\n` +
+      `  • Активных сегодня (${dateStr}): <b>${activeToday}</b>\n` +
+      `  • Действий сегодня / всего: <b>${todayActions}</b> / <b>${botStats.totalActions}</b>\n\n` +
+      `🌐 <b>Языки:</b> 🇺🇿 Латиница: <b>${langCounts.uz}</b> | 🇺🇿 Кирилл: <b>${langCounts.uz_cyrl}</b> | 🇷🇺 Рус: <b>${langCounts.ru}</b>\n` +
+      `🔔 <b>Уведомления:</b> 07:30: <b>${morningOnCount}</b> | За 10 мин: <b>${beforeOnCount}</b>\n` +
+      `⏱ <b>Аптайм:</b> ${uptimeStr} | 🎓 Групп в расп.: <b>${GROUP_NAMES.length}</b>\n\n` +
+      `🔥 <b>Топ функций:</b>\n${topCommands}\n\n` +
+      `🏫 <b>Топ групп:</b>\n${topGroups}`;
+  }
+
+  return `📊 <b>Statistika va boshqaruv paneli</b>\n\n` +
+    `👥 <b>Foydalanuvchilar:</b>\n` +
+    `  • Jami bazada: <b>${totalUsers} nafar</b>\n` +
+    `  • Bugun faol (${dateStr}): <b>${activeToday} nafar</b>\n` +
+    `  • Bugungi / jami amallar: <b>${todayActions}</b> / <b>${botStats.totalActions}</b>\n\n` +
+    `🌐 <b>Tillar:</b> 🇺🇿 Lotin: <b>${langCounts.uz}</b> | 🇺🇿 Кирилл: <b>${langCounts.uz_cyrl}</b> | 🇷🇺 Рус: <b>${langCounts.ru}</b>\n` +
+    `🔔 <b>Eslatmalar:</b> 07:30: <b>${morningOnCount}</b> | 10 daq: <b>${beforeOnCount}</b>\n` +
+    `⏱ <b>Ish vaqti:</b> ${uptimeStr} | 🎓 Bazadagi guruhlar: <b>${GROUP_NAMES.length}</b>\n\n` +
+    `🔥 <b>Eng ko'p ishlatilgan funksiyalar:</b>\n${topCommands}\n\n` +
+    `🏫 <b>Faol guruhlar (Top-5):</b>\n${topGroups}`;
+}
+
+function buildStatsKeyboard(lang = 'uz') {
+  return {
+    inline_keyboard: [
+      [
+        { text: lang === 'ru' ? '🔄 Обновить' : '🔄 Yangilash', callback_data: 'stat:refresh' },
+        { text: lang === 'ru' ? '👥 Топ активных' : '👥 Faol talabalar', callback_data: 'stat:users' }
+      ],
+      [
+        { text: lang === 'ru' ? '🏫 По группам' : "🏫 Guruhlar bo'yicha", callback_data: 'stat:groups' },
+        { text: `${lang === 'ru' ? '🚫 Заблокированные' : '🚫 Bloklanganlar'} (${blockedUsers.size})`, callback_data: 'stat:banned' }
+      ],
+      [
+        { text: lang === 'ru' ? '📥 Экспорт CSV' : '📥 CSV yuklash', callback_data: 'stat:export' },
+        { text: lang === 'ru' ? '🧹 Сбросить счётчики' : '🧹 Statistikani tozalash', callback_data: 'stat:reset_ask' }
+      ]
+    ]
+  };
+}
+
+function formatGroupStatsText(lang = 'uz') {
+  const counts = {};
+  for (const pref of userSchedulePrefs.values()) {
+    const gName = Number.isInteger(pref.groupIdx) ? GROUP_NAMES[pref.groupIdx] : null;
+    if (gName) counts[gName] = (counts[gName] || 0) + 1;
+  }
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const lines = sorted.map(([g, c], i) => `${i + 1}. <b>${escapeHtml(g)}</b> — ${c}`).join('\n');
+  const title = lang === 'ru' ? '🏫 <b>Студенты по группам:</b>' : '🏫 <b>Guruhlar kesimida talabalar:</b>';
+  const empty = lang === 'ru' ? 'Пока никто не выбрал группу.' : 'Hali hech kim guruh tanlamagan.';
+  return `${title}\n\n${lines || empty}`;
+}
+
+function formatTopUsersView(lang = 'uz') {
+  const entries = Object.entries(botStats.users || {})
+    .sort((a, b) => (b[1].actions || 0) - (a[1].actions || 0))
+    .slice(0, 12);
+  const lines = entries.map(([uid, u], i) => {
+    const uname = u.username ? ` (@${escapeHtml(u.username)})` : '';
+    const banTag = blockedUsers.has(String(uid)) ? ' 🚫' : '';
+    return `${i + 1}. <b>${escapeHtml(u.name || 'User')}</b>${uname}${banTag} — <b>${u.actions || 0}</b> [<code>${uid}</code>]`;
+  }).join('\n');
+  const title = lang === 'ru' ? '👥 <b>Топ-12 активных пользователей:</b>' : '👥 <b>Eng faol 12 nafar foydalanuvchi:</b>';
+  const empty = lang === 'ru' ? 'Пользователей пока нет.' : 'Foydalanuvchilar hali yo‘q.';
+  const hint = lang === 'ru'
+    ? '\n\n<i>Нажмите кнопку ниже, чтобы заблокировать/разблокировать, или используйте /ban ID:</i>'
+    : '\n\n<i>Chiqarib yuborish uchun pastdagi tugmani bosing yoki /ban ID yozing:</i>';
+
+  const rows = [];
+  for (const [uid, u] of entries) {
+    if (isAdmin(uid)) continue;
+    const isBanned = blockedUsers.has(String(uid));
+    const shortName = String(u.name || uid).slice(0, 18);
+    rows.push([{
+      text: isBanned
+        ? `✅ ${shortName} (${lang === 'ru' ? 'Разблокировать' : 'Tiklash'})`
+        : `🚫 ${shortName} (${lang === 'ru' ? 'Исключить' : 'Chiqarish'})`,
+      callback_data: isBanned ? `stat:unban:${uid}:users` : `stat:ban:${uid}:users`
+    }]);
+  }
+  rows.push([{ text: lang === 'ru' ? '⬅️ Назад к статистике' : '⬅️ Statistikaga qaytish', callback_data: 'stat:refresh' }]);
+
+  return {
+    text: `${title}\n\n${lines || empty}${entries.length ? hint : ''}`,
+    replyMarkup: { inline_keyboard: rows }
+  };
+}
+
+function formatBannedUsersView(lang = 'uz') {
+  const list = [...blockedUsers];
+  const lines = list.map((uid, i) => {
+    const u = botStats.users?.[uid];
+    const name = u ? `${escapeHtml(u.name || 'User')}${u.username ? ` (@${escapeHtml(u.username)})` : ''}` : 'User';
+    return `${i + 1}. <b>${name}</b> — [<code>${uid}</code>]`;
+  }).join('\n');
+  const title = lang === 'ru' ? `🚫 <b>Заблокированные пользователи (${list.length}):</b>` : `🚫 <b>Chiqarib yuborilganlar (${list.length}):</b>`;
+  const empty = lang === 'ru' ? 'Заблокированных пользователей нет.' : 'Chiqarib yuborilgan foydalanuvchilar yo‘q.';
+
+  const rows = list.slice(0, 15).map((uid) => {
+    const u = botStats.users?.[uid];
+    const shortName = String(u?.name || uid).slice(0, 20);
+    return [{
+      text: `✅ ${shortName} (${lang === 'ru' ? 'Вернуть' : 'Tiklash'})`,
+      callback_data: `stat:unban:${uid}:banned`
+    }];
+  });
+  rows.push([{ text: lang === 'ru' ? '⬅️ Назад к статистике' : '⬅️ Statistikaga qaytish', callback_data: 'stat:refresh' }]);
+
+  return {
+    text: `${title}\n\n${lines || empty}`,
+    replyMarkup: { inline_keyboard: rows }
+  };
+}
+
+function buildStatsCsvBuffer() {
+  const lines = ['user_id,name,username,first_seen,last_seen,actions,group,lang'];
+  for (const [uid, u] of Object.entries(botStats.users || {})) {
+    const pref = userSchedulePrefs.get(String(uid));
+    const gName = (pref && Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]) ? GROUP_NAMES[pref.groupIdx] : '';
+    const uLang = getLang(uid);
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    lines.push([uid, u.name || '', u.username || '', u.firstSeen || '', u.lastSeen || '', u.actions || 0, gName, uLang].map(esc).join(','));
+  }
+  return Buffer.from('\uFEFF' + lines.join('\n'), 'utf8');
+}
+
+function handleStatCommand(msg) {
+  const chatId = msg.chat.id;
+  const userId = msg.from?.id;
+  const lang = getLang(chatId);
+
+  if (!isAdmin(userId)) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "⛔ Эта команда доступна только администратору."
+        : "⛔ Bu buyruq faqat admin uchun.",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  return bot.sendMessage(chatId, formatStatsDashboard(lang), {
+    parse_mode: 'HTML',
+    reply_markup: buildStatsKeyboard(lang)
+  });
+}
+
+bot.onText(/^\/(stat|stats|statistika)(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  handleStatCommand(msg);
+});
+
+bot.onText(/^\/(ban|chiqar|kick)(?:@\w+)?(?:\s+(\d+))?$/, async (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  if (!isAdmin(msg.from?.id)) {
+    return bot.sendMessage(chatId, lang === 'ru' ? "⛔ Только для администратора." : "⛔ Faqat admin uchun.");
+  }
+
+  const targetId = match[2] || (msg.reply_to_message?.from?.id ? String(msg.reply_to_message.from.id) : '');
+  if (!targetId) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "ℹ️ Укажите ID пользователя или ответьте (Reply) на его сообщение:\n<code>/ban 123456789</code>"
+        : "ℹ️ Foydalanuvchi ID raqamini yozing yoki guruhda xabariga Reply qiling:\n<code>/ban 123456789</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  if (isAdmin(targetId)) {
+    return bot.sendMessage(chatId, lang === 'ru' ? "⚠️ Нельзя заблокировать администратора." : "⚠️ Adminni chiqarib yuborish mumkin emas.");
+  }
+
+  banUserById(targetId);
+  if (isGroupChat(msg)) {
+    await bot.banChatMember(chatId, Number(targetId)).catch(() => {});
+  }
+  return bot.sendMessage(
+    chatId,
+    lang === 'ru'
+      ? `🚫 Пользователь <code>${targetId}</code> исключён и заблокирован.`
+      : `🚫 Foydalanuvchi <code>${targetId}</code> botdan chiqarib yuborildi.`,
+    { parse_mode: 'HTML' }
+  );
+});
+
+bot.onText(/^\/(unban|tiklash)(?:@\w+)?(?:\s+(\d+))?$/, async (msg, match) => {
+  if (!checkAuthOrReject(msg)) return;
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  if (!isAdmin(msg.from?.id)) {
+    return bot.sendMessage(chatId, lang === 'ru' ? "⛔ Только для администратора." : "⛔ Faqat admin uchun.");
+  }
+
+  const targetId = match[2] || (msg.reply_to_message?.from?.id ? String(msg.reply_to_message.from.id) : '');
+  if (!targetId) {
+    return bot.sendMessage(
+      chatId,
+      lang === 'ru'
+        ? "ℹ️ Укажите ID пользователя:\n<code>/unban 123456789</code>"
+        : "ℹ️ Foydalanuvchi ID raqamini yozing:\n<code>/unban 123456789</code>",
+      { parse_mode: 'HTML' }
+    );
+  }
+
+  unbanUserById(targetId);
+  if (isGroupChat(msg)) {
+    await bot.unbanChatMember(chatId, Number(targetId), { only_if_banned: true }).catch(() => {});
+  }
+  return bot.sendMessage(
+    chatId,
+    lang === 'ru'
+      ? `✅ Пользователь <code>${targetId}</code> разблокирован.`
+      : `✅ Foydalanuvchi <code>${targetId}</code> qayta tiklandi.`,
+    { parse_mode: 'HTML' }
+  );
+});
+
 bot.onText(/^\/clear(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   clearUserHistory(msg);
@@ -2555,6 +2961,144 @@ bot.on('callback_query', async (query) => {
       pendingScheduleUpload.delete(chatId);
       await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Отменено" : "Bekor qilindi" });
       return bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
+    }
+    return;
+  }
+
+  // -0.25. Admin statistika boshqaruvi (stat:...)
+  if (data.startsWith('stat:')) {
+    if (!isAdmin(userId)) {
+      return bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? "⛔ Только для администратора" : "⛔ Faqat admin uchun",
+        show_alert: true
+      });
+    }
+    const action = data.split(':')[1];
+
+    if (action === 'refresh') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🔄 Обновлено" : "🔄 Yangilandi" });
+      return bot.editMessageText(formatStatsDashboard(lang), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildStatsKeyboard(lang)
+      }).catch(() => {});
+    }
+
+    if (action === 'groups') {
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(formatGroupStatsText(lang), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [[{ text: lang === 'ru' ? '⬅️ Назад к статистике' : '⬅️ Statistikaga qaytish', callback_data: 'stat:refresh' }]]
+        }
+      }).catch(() => {});
+    }
+
+    if (action === 'users') {
+      await bot.answerCallbackQuery(query.id);
+      const view = formatTopUsersView(lang);
+      return bot.editMessageText(view.text, {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: view.replyMarkup
+      }).catch(() => {});
+    }
+
+    if (action === 'banned') {
+      await bot.answerCallbackQuery(query.id);
+      const view = formatBannedUsersView(lang);
+      return bot.editMessageText(view.text, {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: view.replyMarkup
+      }).catch(() => {});
+    }
+
+    if (action === 'ban') {
+      const parts = data.split(':');
+      const targetId = parts[2];
+      const returnTo = parts[3] || 'users';
+      if (!banUserById(targetId)) {
+        return bot.answerCallbackQuery(query.id, {
+          text: lang === 'ru' ? "⚠️ Нельзя заблокировать администратора" : "⚠️ Adminni bloklab bo'lmaydi",
+          show_alert: true
+        });
+      }
+      await bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? `🚫 Пользователь ${targetId} исключён` : `🚫 ${targetId} chiqarib yuborildi`
+      });
+      const view = returnTo === 'banned' ? formatBannedUsersView(lang) : formatTopUsersView(lang);
+      return bot.editMessageText(view.text, {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: view.replyMarkup
+      }).catch(() => {});
+    }
+
+    if (action === 'unban') {
+      const parts = data.split(':');
+      const targetId = parts[2];
+      const returnTo = parts[3] || 'banned';
+      unbanUserById(targetId);
+      await bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? `✅ Пользователь ${targetId} восстановлен` : `✅ ${targetId} qayta tiklandi`
+      });
+      const view = returnTo === 'users' ? formatTopUsersView(lang) : formatBannedUsersView(lang);
+      return bot.editMessageText(view.text, {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: view.replyMarkup
+      }).catch(() => {});
+    }
+
+    if (action === 'export') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "📥 Готовлю CSV..." : "📥 CSV tayyorlanmoqda..." });
+      const buf = buildStatsCsvBuffer();
+      return bot.sendDocument(
+        chatId,
+        buf,
+        { caption: lang === 'ru' ? "📊 Статистика пользователей (CSV)" : "📊 Foydalanuvchilar statistikasi (CSV)" },
+        { filename: `bot-stat-${getTashkentTimeInfo().dateStr}.csv`, contentType: 'text/csv' }
+      ).catch(() => {});
+    }
+
+    if (action === 'reset_ask') {
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        lang === 'ru'
+          ? "⚠️ <b>Вы уверены, что хотите сбросить счётчики статистики?</b>\n\n<i>Язык, профили и выбранные группы студентов сохранятся.</i>"
+          : "⚠️ <b>Statistika hisoblagichlarini tozalashni tasdiqlaysizmi?</b>\n\n<i>Talabalarning tili, profili va tanlagan guruhlari o'chmaydi.</i>",
+        {
+          chat_id: chatId,
+          message_id: query.message.message_id,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[
+              { text: lang === 'ru' ? '✅ Да, сбросить' : '✅ Ha, tozalash', callback_data: 'stat:reset_confirm' },
+              { text: lang === 'ru' ? '❌ Отмена' : '❌ Bekor qilish', callback_data: 'stat:refresh' }
+            ]]
+          }
+        }
+      ).catch(() => {});
+    }
+
+    if (action === 'reset_confirm') {
+      botStats = { totalActions: 0, users: {}, commands: {}, daily: {} };
+      saveBotStatsImmediate();
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🧹 Статистика сброшена" : "🧹 Statistika tozalandi" });
+      return bot.editMessageText(formatStatsDashboard(lang), {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildStatsKeyboard(lang)
+      }).catch(() => {});
     }
     return;
   }
@@ -2934,69 +3478,85 @@ bot.on('message', async (msg) => {
   const chatId = msg.chat.id;
   const userId = msg.from?.id;
 
-  // Komandalarni o'tkazib yuboramiz
-  if (msg.text && msg.text.startsWith('/')) return;
+  // Komandalarni statistikaga yozib, keyin onText ga o'tkazamiz
+  if (msg.text && msg.text.startsWith('/')) {
+    const cmdName = msg.text.trim().split(/[\s@]/)[0].toLowerCase();
+    trackStat(msg, cmdName);
+    return;
+  }
 
   // Shaxsiy chatdagi pastki tugmalar (O'zbek Lotin, O'zbek Kirill, Ruscha)
   if (!isGroupChat(msg) && msg.text) {
     if (msg.text === '📅 Dars jadvali' || msg.text === '📅 Дарс жадвали' || msg.text === '📅 Расписание') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/jadval');
       return handleScheduleCommand(msg, '');
     }
     if (msg.text === "🚪 Bo'sh xona" || msg.text === '🚪 Бўш хона' || msg.text === '🚪 Свободные ауд.') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/xona');
       return handleRoomCommand(msg, '');
     }
     if (msg.text === '👨‍🏫 Ustoz' || msg.text === '👨‍🏫 Устоз' || msg.text === '👨‍🏫 Преподаватель') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/ustoz');
       return handleTeacherCommand(msg, '');
     }
     if (msg.text === '🍅 Fokus' || msg.text === '🍅 Фокус') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/fokus');
       return handleFocusCommand(msg, '');
     }
     if (msg.text === '📊 GPA') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/gpa');
       return handleGpaCommand(msg, '');
     }
     if (msg.text === '🎭 Rejim tanlash' || msg.text === '🎭 Режим танлаш' || msg.text === '🎭 Режим ИИ') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/mode');
       return sendModeSelector(chatId);
     }
     if (msg.text === '🧹 Yangi suhbat' || msg.text === '🧹 Янги суҳбат' || msg.text === '🧹 Новый чат') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/clear');
       return clearUserHistory(msg);
     }
     if (msg.text === '📝 Test (Viktorina)' || msg.text === '📝 Тест (Викторина)') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/test');
       return handleTestCommand(msg, '');
     }
     if (msg.text === '⚙️ Sozlamalar' || msg.text === '⚙️ Созламалар' || msg.text === '⚙️ Настройки') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/settings');
       return sendSettingsMenu(chatId, userId);
     }
     if (msg.text === '👤 Profil' || msg.text === '👤 Профиль') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/profile');
       return handleProfileCommand(msg, '');
     }
     if (msg.text === '🌐 Til / Язык') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/lang');
       return sendLanguagePicker(chatId, false);
     }
     if (msg.text === 'ℹ️ Yordam' || msg.text === 'ℹ️ Ёрдам' || msg.text === 'ℹ️ Помощь') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/help');
       return sendWelcome(msg);
     }
 
@@ -3026,6 +3586,7 @@ bot.on('message', async (msg) => {
 
   // 1. RASM (Photo)
   if (msg.photo && msg.photo.length > 0) {
+    trackStat(msg, 'ai:photo');
     bot.sendChatAction(chatId, 'typing');
     const bestPhoto = msg.photo[msg.photo.length - 1];
     const cleanCaption = stripBotMention(msg.caption || '');
@@ -3062,6 +3623,7 @@ bot.on('message', async (msg) => {
 
   // 2. OVOZLI XABAR YOKI AUDIO
   if (msg.voice || msg.audio) {
+    trackStat(msg, 'ai:voice');
     bot.sendChatAction(chatId, 'typing');
     const media = msg.voice || msg.audio;
     if (media.file_size && media.file_size > MAX_FILE_BYTES) {
@@ -3108,6 +3670,7 @@ bot.on('message', async (msg) => {
 
   // 3. HUJJATLAR (Admin jadval yangilashi + PDF, TXT, kod fayllari)
   if (msg.document) {
+    trackStat(msg, 'ai:document');
     bot.sendChatAction(chatId, 'typing');
     const doc = msg.document;
     const fileName = doc.file_name || 'fayl';
@@ -3221,6 +3784,7 @@ bot.on('message', async (msg) => {
   const userText = stripBotMention(msg.text);
   if (!userText) return;
 
+  trackStat(msg, 'ai:chat');
   bot.sendChatAction(chatId, 'typing');
   const history = [...getHistory(chatId), { role: 'user', parts: [{ text: userText }] }];
 
