@@ -414,6 +414,38 @@ bot.setMyCommands([
   { command: 'help', description: 'ℹ️ Помощь и инструкция' }
 ], { language_code: 'ru' }).catch((err) => console.warn("RU Menu sozlashda ogohlantirish:", err.message));
 
+// "Bu bot nimalar qila oladi?" (Startdan oldingi tavsif) va "About" matnini avtomatik yangilash
+(async function updateBotDescriptions() {
+  const uzDesc =
+    "🎓 IUSI — Xalqaro Ijtimoiy Innovatsiyalar Universiteti talabalari uchun yordamchi bot.\n\n" +
+    "📅 Dars jadvali va eslatmalar\n" +
+    "🚪 Bo‘sh xonalar va ustozlar jadvali\n" +
+    "🤖 O‘qishda yordam beruvchi AI yordamchi\n\n" +
+    "Boshlash uchun START tugmasini bosing 👇";
+
+  const ruDesc =
+    "🎓 Бот-помощник для студентов IUSI (Международного университета социальных инноваций).\n\n" +
+    "📅 Расписание пар и напоминания\n" +
+    "🚪 Свободные аудитории и преподаватели\n" +
+    "🤖 Умный ИИ-помощник для учёбы\n\n" +
+    "Нажмите START, чтобы начать 👇";
+
+  const uzShort = "🎓 IUSI (Xalqaro Ijtimoiy Innovatsiyalar Universiteti) talabalari uchun dars jadvali, bo‘sh xonalar va AI yordamchi bot.";
+  const ruShort = "🎓 ИИ-помощник для студентов IUSI: расписание пар, свободные аудитории, преподаватели, GPA и учёба.";
+
+  const postTg = (method, body) =>
+    fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).catch(() => {});
+
+  await postTg('setMyDescription', { description: uzDesc });
+  await postTg('setMyDescription', { description: ruDesc, language_code: 'ru' });
+  await postTg('setMyShortDescription', { short_description: uzShort });
+  await postTg('setMyShortDescription', { short_description: ruShort, language_code: 'ru' });
+})();
+
 // LaTeX ni Unicode ga tozalash
 function cleanLatexToUnicode(text) {
   const subMap = { '0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉' };
@@ -653,8 +685,8 @@ function checkAuthOrReject(msg) {
 function sendLanguagePicker(chatId, showWelcomeAfter = false, editMessageId = null) {
   const suffix = showWelcomeAfter ? ':welcome' : '';
   const header = showWelcomeAfter
-    ? "🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti</b>\n" +
-      "<i>Международный университет социальных инноваций</i>\n\n"
+    ? "🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti (IUSI)</b>\n" +
+      "<i>Международный университет социальных инноваций (IUSI)</i>\n\n"
     : "";
   const text =
     header +
@@ -806,7 +838,7 @@ function sendWelcome(msg) {
   const welcomeText = lang === 'ru'
     ? `<b>Привет, ${escapeHtml(firstName)}! 👋</b>
 
-🎓 <b>Международный университет социальных инноваций</b> — умный ИИ-помощник для студентов.
+🎓 <b>Международный университет социальных инноваций (IUSI)</b> — умный ИИ-помощник для студентов.
 Расписание пар (${GROUP_NAMES.length} групп), свободные аудитории, расписание преподавателей, калькулятор GPA и все учебные инструменты в одном месте.
 
 <b>Мои возможности:</b>
@@ -834,7 +866,7 @@ function sendWelcome(msg) {
 <b>Текущий режим:</b> ${currentMode}`
     : `<b>Salom, ${escapeHtml(firstName)}! 👋</b>
 
-🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti</b> — talabalar uchun aqlli AI yordamchi bot.
+🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti (IUSI)</b> — talabalar uchun aqlli AI yordamchi bot.
 Dars jadvali (${GROUP_NAMES.length} ta guruh), bo'sh xonalar, ustozlar jadvali, GPA kalkulyatori va o'qishda yordam beradigan barcha vositalar bir joyda.
 
 <b>Imkoniyatlarim:</b>
