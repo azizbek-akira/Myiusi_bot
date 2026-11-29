@@ -128,9 +128,23 @@ bot.getMe()
 
 // 24/7 bulutli serverlar (Render, Koyeb, Railway) uchun HTTP port ochib turish
 const PORT = process.env.PORT || 3000;
+const WEBAPP_BASE_URL = (process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+const WEBAPP_FILE = path.join(__dirname, 'webapp.html');
+
 const server = http.createServer((req, res) => {
+  const reqPath = (req.url || '/').split('?')[0];
+  if (reqPath === '/app' || reqPath === '/gpa-app') {
+    try {
+      const html = fs.readFileSync(WEBAPP_FILE, 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(html);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('webapp.html topilmadi');
+    }
+  }
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('🤖 Gemini Telegram Bot 24/7 faol ishlamoqda!');
+  res.end('🤖 IUSI Telegram Bot 24/7 faol ishlamoqda!');
 });
 server.on('error', (err) => {
   console.warn(`HTTP server port (${PORT}) ogohlantirishi:`, err.message);
@@ -1906,6 +1920,15 @@ function handleGpaCommand(msg, argText = '') {
   const input = (argText || '').trim();
 
   if (!input) {
+    const gpaOpts = { parse_mode: 'HTML' };
+    if (WEBAPP_BASE_URL && !isGroupChat(msg)) {
+      gpaOpts.reply_markup = {
+        inline_keyboard: [[{
+          text: lang === 'ru' ? '🚀 Интерактивный калькулятор GPA' : '🚀 Interaktiv GPA Kalkulyator',
+          web_app: { url: `${WEBAPP_BASE_URL}/app?lang=${lang}` }
+        }]]
+      };
+    }
     return bot.sendMessage(
       chatId,
       lang === 'ru'
@@ -1917,7 +1940,7 @@ function handleGpaCommand(msg, argText = '') {
           `Har bir fan uchun <code>kredit:ball</code> ko'rinishida yozing:\n\n` +
           `<b>Misol (100 ballik tizim):</b>\n<code>/gpa 4:88, 6:76, 4:92, 2:85</code>\n\n` +
           `<b>Misol (5 ballik baho):</b>\n<code>/gpa 4:5, 6:4, 4:5</code>`,
-      { parse_mode: 'HTML' }
+      gpaOpts
     );
   }
 
