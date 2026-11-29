@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>IUSI — GPA Kalkulyator</title>
+  <title>IUSI — Interaktiv GPA Kalkulyator</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -14,12 +14,14 @@
       --btn: var(--tg-theme-button-color, #2563eb);
       --btn-text: var(--tg-theme-button-text-color, #ffffff);
       --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
       --danger: #ef4444;
       --border: rgba(148, 163, 184, 0.22);
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
-      margin: 0; padding: 14px 14px 90px;
+      margin: 0; padding: 14px 14px 92px;
       background: var(--bg); color: var(--text);
     }
     .header {
@@ -28,8 +30,8 @@
     }
     .header h1 { font-size: 18px; margin: 0; }
     .badge {
-      font-size: 11px; padding: 4px 8px; border-radius: 999px;
-      background: var(--sec-bg); color: var(--hint); border: 1px solid var(--border);
+      font-size: 11px; padding: 4px 9px; border-radius: 999px; font-weight: 600;
+      background: var(--sec-bg); color: var(--accent); border: 1px solid var(--border);
     }
     .card {
       background: var(--sec-bg); border: 1px solid var(--border);
@@ -42,27 +44,55 @@
       background: var(--bg); border-radius: 10px; padding: 10px 6px;
       border: 1px solid var(--border);
     }
-    .stat-val { font-size: 20px; font-weight: 700; color: var(--accent); }
+    .stat-val { font-size: 21px; font-weight: 700; color: var(--accent); transition: color 0.2s; }
     .stat-lbl { font-size: 11px; color: var(--hint); margin-top: 2px; }
-    .row {
-      display: grid; grid-template-columns: 1.4fr 0.7fr 0.8fr 32px; gap: 6px;
-      align-items: center; margin-bottom: 8px;
+    .bar-wrap {
+      margin-top: 10px; background: var(--bg); border-radius: 999px; height: 8px;
+      overflow: hidden; border: 1px solid var(--border);
     }
-    input {
-      width: 100%; padding: 9px 10px; border-radius: 9px;
-      border: 1px solid var(--border); background: var(--bg); color: var(--text);
-      font-size: 14px; outline: none;
+    .bar-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .row-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 11px;
+      padding: 10px; margin-bottom: 9px;
+    }
+    .row-top {
+      display: grid; grid-template-columns: 1fr 72px 44px 30px; gap: 6px; align-items: center;
+    }
+    .row-slider {
+      display: flex; align-items: center; gap: 8px; margin-top: 7px;
+    }
+    .row-slider input[type="range"] {
+      flex: 1; accent-color: var(--btn); height: 6px; cursor: pointer;
+    }
+    .grade-pill {
+      font-size: 12px; font-weight: 700; text-align: center; padding: 5px 4px;
+      border-radius: 7px; background: rgba(56, 189, 248, 0.14); color: var(--accent);
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%; padding: 8px 9px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--sec-bg); color: var(--text);
+      font-size: 13px; outline: none;
     }
     input:focus { border-color: var(--btn); }
     .del-btn {
-      width: 32px; height: 34px; border-radius: 8px; border: none;
+      width: 30px; height: 32px; border-radius: 8px; border: none;
       background: rgba(239, 68, 68, 0.15); color: var(--danger);
-      font-size: 16px; cursor: pointer;
+      font-size: 14px; cursor: pointer;
+    }
+    .actions-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 4px;
     }
     .add-btn {
-      width: 100%; padding: 11px; border-radius: 10px; border: 1px dashed var(--border);
-      background: transparent; color: var(--accent); font-size: 14px; font-weight: 600;
-      cursor: pointer; margin-top: 4px;
+      padding: 10px; border-radius: 10px; border: 1px dashed var(--border);
+      background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .reset-btn {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: transparent; color: var(--hint); font-size: 13px; cursor: pointer;
     }
     .footer-bar {
       position: fixed; left: 0; right: 0; bottom: 0;
@@ -70,10 +100,9 @@
     }
     .primary-btn {
       width: 100%; padding: 12px; border-radius: 12px; border: none;
-      background: var(--btn); color: var(--btn-text); font-size: 15px; font-weight: 600;
-      cursor: pointer;
+      background: var(--btn); color: var(--btn-text); font-size: 15px; font-weight: 600; cursor: pointer;
     }
-    .hint-text { font-size: 12px; color: var(--hint); margin-top: 6px; text-align: center; }
+    .hint-text { font-size: 12px; color: var(--hint); margin-top: 7px; text-align: center; }
   </style>
 </head>
 <body>
@@ -97,23 +126,27 @@
         <div class="stat-lbl" id="lblPct">O‘rtacha %</div>
       </div>
     </div>
+    <div class="bar-wrap"><div class="bar-fill" id="gpaBar"></div></div>
     <div class="hint-text" id="creditsSummary">Jami kredit: 0</div>
   </div>
 
   <div class="card">
     <div id="rows"></div>
-    <button class="add-btn" id="addBtn" onclick="addRow()">+ Fan qo‘shish</button>
+    <div class="actions-row">
+      <button class="add-btn" id="addBtn" onclick="addRow()">+ Fan qo‘shish</button>
+      <button class="reset-btn" id="resetBtn" onclick="resetRows()">🔄 Tozalash</button>
+    </div>
   </div>
 
   <div class="footer-bar">
-    <button class="primary-btn" id="sendBtn" onclick="sendToBot()">✅ Yopish</button>
+    <button class="primary-btn" id="sendBtn" onclick="closeApp()">✅ Yopish</button>
   </div>
 
   <script>
     const tg = window.Telegram && window.Telegram.WebApp;
-    if (tg) {
-      tg.ready();
-      tg.expand();
+    if (tg) { tg.ready(); tg.expand(); }
+    function haptic() {
+      try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); } catch {}
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -123,20 +156,23 @@
       uz: {
         title: '📊 GPA Kalkulyator',
         lbl4: 'GPA (4.0)', lbl5: 'GPA (5.0)', lblPct: 'O‘rtacha %',
-        subj: 'Fan (ixtiyoriy)', cred: 'Kredit', score: 'Ball',
-        add: '+ Fan qo‘shish', close: '✅ Yopish', totalCred: 'Jami kredit'
+        subj: 'Fan nomi (ixtiyoriy)', cred: 'Kredit',
+        add: '+ Fan qo‘shish', reset: '🔄 Tozalash', close: '✅ Yopish',
+        totalCred: 'Jami kredit', subjects: 'ta fan'
       },
       uz_cyrl: {
         title: '📊 GPA Калькулятор',
         lbl4: 'GPA (4.0)', lbl5: 'GPA (5.0)', lblPct: 'Ўртача %',
-        subj: 'Фан (ихтиёрий)', cred: 'Кредит', score: 'Балл',
-        add: '+ Фан қўшиш', close: '✅ Ёпиш', totalCred: 'Жами кредит'
+        subj: 'Фан номи (ихтиёрий)', cred: 'Кредит',
+        add: '+ Фан қўшиш', reset: '🔄 Тозалаш', close: '✅ Ёпиш',
+        totalCred: 'Жами кредит', subjects: 'та фан'
       },
       ru: {
         title: '📊 Калькулятор GPA',
         lbl4: 'GPA (4.0)', lbl5: 'GPA (5.0)', lblPct: 'Средний %',
-        subj: 'Предмет (необяз.)', cred: 'Кредит', score: 'Балл',
-        add: '+ Добавить предмет', close: '✅ Закрыть', totalCred: 'Всего кредитов'
+        subj: 'Предмет (необяз.)', cred: 'Кредит',
+        add: '+ Добавить предмет', reset: '🔄 Сбросить', close: '✅ Закрыть',
+        totalCred: 'Всего кредитов', subjects: 'предм.'
       }
     };
     const t = I18N[lang] || I18N.uz;
@@ -145,13 +181,25 @@
     document.getElementById('lbl5').textContent = t.lbl5;
     document.getElementById('lblPct').textContent = t.lblPct;
     document.getElementById('addBtn').textContent = t.add;
+    document.getElementById('resetBtn').textContent = t.reset;
     document.getElementById('sendBtn').textContent = t.close;
 
-    let rowsData = [
+    const STORAGE_KEY = 'iusi_gpa_rows_v1';
+    const DEFAULT_ROWS = [
       { name: '', credit: 4, score: 88 },
       { name: '', credit: 6, score: 76 },
       { name: '', credit: 4, score: 92 }
     ];
+
+    let rowsData = DEFAULT_ROWS;
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length > 0) rowsData = saved;
+    } catch {}
+
+    function saveRows() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rowsData)); } catch {}
+    }
 
     function scoreTo4(s) {
       if (s >= 90) return 4.0;
@@ -169,29 +217,57 @@
       if (s >= 60) return 3;
       return 2;
     }
+    function scoreToLetter(s) {
+      if (s >= 90) return 'A';
+      if (s >= 85) return 'A-';
+      if (s >= 80) return 'B+';
+      if (s >= 75) return 'B';
+      if (s >= 70) return 'B-';
+      if (s >= 65) return 'C+';
+      if (s >= 60) return 'C';
+      return 'F';
+    }
 
     function recalc() {
+      saveRows();
       let totCred = 0, sum4 = 0, sum5 = 0, sum100 = 0;
       const valid = rowsData.filter(r => r.credit > 0 && r.score >= 0 && r.score <= 100);
-      const isFive = valid.length > 0 && valid.every(r => r.score <= 5);
-
       for (const r of valid) {
         totCred += r.credit;
-        if (isFive) {
-          sum5 += r.credit * r.score;
-          const g4 = r.score >= 5 ? 4.0 : r.score >= 4 ? 3.0 : r.score >= 3 ? 2.0 : 0.0;
-          sum4 += r.credit * g4;
-        } else {
-          sum100 += r.credit * r.score;
-          sum5 += r.credit * scoreTo5(r.score);
-          sum4 += r.credit * scoreTo4(r.score);
-        }
+        sum100 += r.credit * r.score;
+        sum5 += r.credit * scoreTo5(r.score);
+        sum4 += r.credit * scoreTo4(r.score);
       }
 
-      document.getElementById('gpa4').textContent = totCred ? (sum4 / totCred).toFixed(2) : '0.00';
+      const g4 = totCred ? (sum4 / totCred) : 0;
+      const g4El = document.getElementById('gpa4');
+      g4El.textContent = g4.toFixed(2);
+      g4El.style.color = g4 >= 3.5 ? 'var(--ok)' : (g4 >= 2.5 ? 'var(--accent)' : (g4 >= 2.0 ? 'var(--warn)' : 'var(--danger)'));
+
       document.getElementById('gpa5').textContent = totCred ? (sum5 / totCred).toFixed(2) : '0.00';
-      document.getElementById('avgPct').textContent = (totCred && !isFive) ? (sum100 / totCred).toFixed(1) + '%' : '—';
-      document.getElementById('creditsSummary').textContent = `${t.totalCred}: ${totCred}`;
+      document.getElementById('avgPct').textContent = totCred ? (sum100 / totCred).toFixed(1) + '%' : '0%';
+      document.getElementById('gpaBar').style.width = `${Math.min(100, (g4 / 4) * 100)}%`;
+      document.getElementById('creditsSummary').textContent = `${valid.length} ${t.subjects} • ${t.totalCred}: ${totCred}`;
+    }
+
+    function onSlider(idx, val) {
+      const num = parseInt(val, 10) || 0;
+      rowsData[idx].score = num;
+      const numEl = document.getElementById(`num_${idx}`);
+      const pillEl = document.getElementById(`pill_${idx}`);
+      if (numEl) numEl.value = num;
+      if (pillEl) pillEl.textContent = scoreToLetter(num);
+      recalc();
+    }
+
+    function onNum(idx, val) {
+      const num = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+      rowsData[idx].score = num;
+      const slEl = document.getElementById(`sl_${idx}`);
+      const pillEl = document.getElementById(`pill_${idx}`);
+      if (slEl) slEl.value = num;
+      if (pillEl) pillEl.textContent = scoreToLetter(num);
+      recalc();
     }
 
     function render() {
@@ -199,12 +275,18 @@
       container.innerHTML = '';
       rowsData.forEach((r, idx) => {
         const div = document.createElement('div');
-        div.className = 'row';
+        div.className = 'row-card';
         div.innerHTML = `
-          <input type="text" placeholder="${t.subj}" value="${r.name}" oninput="rowsData[${idx}].name=this.value" />
-          <input type="number" min="1" max="30" step="0.5" placeholder="${t.cred}" value="${r.credit}" oninput="rowsData[${idx}].credit=parseFloat(this.value)||0;recalc()" />
-          <input type="number" min="0" max="100" step="1" placeholder="${t.score}" value="${r.score}" oninput="rowsData[${idx}].score=parseFloat(this.value)||0;recalc()" />
-          <button class="del-btn" onclick="removeRow(${idx})">✕</button>
+          <div class="row-top">
+            <input type="text" placeholder="${t.subj}" value="${r.name}" oninput="rowsData[${idx}].name=this.value;saveRows()" />
+            <input type="number" min="1" max="30" step="0.5" placeholder="${t.cred}" value="${r.credit}" oninput="rowsData[${idx}].credit=parseFloat(this.value)||0;recalc()" />
+            <div class="grade-pill" id="pill_${idx}">${scoreToLetter(r.score)}</div>
+            <button class="del-btn" onclick="removeRow(${idx})">✕</button>
+          </div>
+          <div class="row-slider">
+            <input type="range" id="sl_${idx}" min="0" max="100" value="${r.score}" oninput="onSlider(${idx}, this.value)" />
+            <input type="number" id="num_${idx}" style="width:62px;text-align:center" min="0" max="100" value="${r.score}" oninput="onNum(${idx}, this.value)" />
+          </div>
         `;
         container.appendChild(div);
       });
@@ -212,14 +294,22 @@
     }
 
     function addRow() {
+      haptic();
       rowsData.push({ name: '', credit: 4, score: 85 });
       render();
     }
     function removeRow(idx) {
+      haptic();
       rowsData.splice(idx, 1);
       render();
     }
-    function sendToBot() {
+    function resetRows() {
+      haptic();
+      rowsData = JSON.parse(JSON.stringify(DEFAULT_ROWS));
+      render();
+    }
+    function closeApp() {
+      haptic();
       if (tg) tg.close();
     }
 
