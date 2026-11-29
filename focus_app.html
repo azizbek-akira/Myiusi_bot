@@ -3,56 +3,140 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>IUSI — Fokus Taymer</title>
+  <title>IUSI — Focus Timer</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root {
-      --bg: var(--tg-theme-bg-color, #0f172a);
-      --sec-bg: var(--tg-theme-secondary-bg-color, #1e293b);
-      --text: var(--tg-theme-text-color, #f8fafc);
-      --hint: var(--tg-theme-hint-color, #94a3b8);
-      --btn: var(--tg-theme-button-color, #2563eb);
-      --btn-text: var(--tg-theme-button-text-color, #ffffff);
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --border: rgba(148, 163, 184, 0.22);
-    }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; user-select: none; -webkit-user-select: none; }
     body {
-      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
-      display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+      margin: 0; padding: 18px 16px 28px; min-height: 100vh;
+      background: radial-gradient(circle at 20% 15%, #1d4ed8 0%, #0a1938 42%, #030816 100%);
+      color: #f8fafc;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
     }
-    .header { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-    .header h1 { font-size: 18px; margin: 0; }
-    .badge { font-size: 11px; padding: 4px 9px; border-radius: 999px; font-weight: 600; background: var(--sec-bg); color: var(--accent); border: 1px solid var(--border); }
-    .presets { display: flex; gap: 8px; width: 100%; margin-bottom: 24px; }
+    .header {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #22d3ee; box-shadow: 0 0 12px #22d3ee;
+    }
+    .header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0.8px; margin: 0; color: #e0f2fe; }
+    .badge {
+      font-size: 11px; padding: 5px 11px; border-radius: 999px; font-weight: 700;
+      background: rgba(255, 255, 255, 0.08); color: #38bdf8;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    }
+
+    .presets {
+      display: flex; gap: 8px; width: 100%; max-width: 340px; margin: 14px 0 8px;
+    }
     .preset {
-      flex: 1; padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--sec-bg); color: var(--hint); font-size: 13px; font-weight: 600; cursor: pointer;
+      flex: 1; padding: 9px 6px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #94a3b8; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.2s ease;
     }
-    .preset.active { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
-    .ring-wrap { position: relative; width: 220px; height: 220px; margin: 8px 0 24px; }
-    svg { transform: rotate(-90deg); width: 220px; height: 220px; }
-    .ring-bg { fill: none; stroke: var(--sec-bg); stroke-width: 12; }
-    .ring-fg { fill: none; stroke: var(--accent); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 0.5s linear, stroke 0.3s; }
+    .preset.active {
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.25), rgba(37, 99, 235, 0.35));
+      color: #ffffff; border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: 0 4px 16px rgba(34, 211, 238, 0.2);
+    }
+
+    .ring-wrap {
+      position: relative; width: 230px; height: 230px; margin: 8px 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ring-glow {
+      position: absolute; inset: 18px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(34, 211, 238, 0.14) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    svg { transform: rotate(-90deg); width: 230px; height: 230px; overflow: visible; }
+    .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 11; }
+    .ring-fg {
+      fill: none; stroke: url(#iusiGrad); stroke-width: 11; stroke-linecap: round;
+      filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.65));
+      transition: stroke-dashoffset 0.5s linear;
+    }
     .timer-center {
       position: absolute; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center;
     }
-    .time-text { font-size: 42px; font-weight: 700; letter-spacing: 1px; }
-    .phase-text { font-size: 13px; color: var(--hint); margin-top: 4px; }
-    .controls { display: flex; gap: 10px; width: 100%; max-width: 320px; }
-    .ctrl-btn {
-      flex: 1; padding: 13px; border-radius: 12px; border: none;
-      font-size: 15px; font-weight: 600; cursor: pointer;
+    .phase-label { font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #38bdf8; text-transform: uppercase; }
+    .time-text { font-size: 46px; font-weight: 800; letter-spacing: 1px; margin: 4px 0; text-shadow: 0 0 20px rgba(56, 189, 248, 0.35); }
+    .session-text { font-size: 12px; color: #94a3b8; }
+
+    .glass-card {
+      width: 100%; max-width: 340px; padding: 12px 16px; border-radius: 16px;
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+      text-align: center; margin: 8px 0 14px;
     }
-    .start-btn { background: var(--btn); color: var(--btn-text); }
-    .reset-btn { background: var(--sec-bg); color: var(--text); border: 1px solid var(--border); flex: 0.5; }
+    .card-main { font-size: 14px; font-weight: 600; color: #f1f5f9; }
+    .card-sub { font-size: 12px; color: #38bdf8; margin-top: 3px; }
+
+    /* 1-rasmdagi Glass Slide-to-Focus tugmasi */
+    .slider-pill {
+      position: relative; width: 100%; max-width: 320px; height: 64px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(79, 70, 229, 0.55), rgba(37, 99, 235, 0.45));
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 10px 30px rgba(37, 99, 235, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+      display: flex; align-items: center; padding: 6px;
+      overflow: hidden; touch-action: none; cursor: pointer;
+    }
+    .slider-knob {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: linear-gradient(135deg, #6366f1, #38bdf8);
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; z-index: 2; transition: transform 0.15s ease;
+    }
+    .slider-label {
+      position: absolute; left: 0; right: 0; text-align: center;
+      font-size: 16px; font-weight: 700; color: #f8fafc; letter-spacing: 0.3px;
+      pointer-events: none;
+    }
+    .slider-chevrons {
+      position: absolute; right: 20px; color: rgba(255, 255, 255, 0.55);
+      font-size: 14px; font-weight: 700; pointer-events: none;
+    }
+
+    /* Faol holatdagi boshqaruv tugmalari (2-rasm uslubida) */
+    .active-controls {
+      display: none; align-items: center; justify-content: center; gap: 18px;
+      width: 100%; max-width: 320px; height: 64px;
+    }
+    .round-btn {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(12px); color: #e2e8f0;
+      font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .main-round-btn {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.25), rgba(37, 99, 235, 0.45));
+      border: 2px solid #22d3ee;
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.45);
+      color: #ffffff; font-size: 22px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1 id="title">🍅 Fokus Taymer</h1>
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <h1 id="title">FOCUS TIMER</h1>
+    </div>
     <span class="badge">IUSI</span>
   </div>
 
@@ -63,41 +147,85 @@
   </div>
 
   <div class="ring-wrap">
-    <svg viewBox="0 0 220 220">
-      <circle class="ring-bg" cx="110" cy="110" r="96"></circle>
-      <circle class="ring-fg" id="ring" cx="110" cy="110" r="96" stroke-dasharray="603.19" stroke-dashoffset="0"></circle>
+    <div class="ring-glow"></div>
+    <svg viewBox="0 0 230 230">
+      <defs>
+        <linearGradient id="iusiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#22d3ee" />
+          <stop offset="100%" stop-color="#3b82f6" />
+        </linearGradient>
+      </defs>
+      <circle class="ring-bg" cx="115" cy="115" r="98"></circle>
+      <circle class="ring-fg" id="ring" cx="115" cy="115" r="98" stroke-dasharray="615.75" stroke-dashoffset="0"></circle>
     </svg>
     <div class="timer-center">
+      <div class="phase-label" id="phaseDisplay">FOCUS</div>
       <div class="time-text" id="timeDisplay">25:00</div>
-      <div class="phase-text" id="phaseDisplay">Fokus vaqti</div>
+      <div class="session-text" id="sessionDisplay">Sessiya 1 / 4</div>
     </div>
   </div>
 
-  <div class="controls">
-    <button class="ctrl-btn start-btn" id="toggleBtn" onclick="toggleTimer()">▶️ Boshlash</button>
-    <button class="ctrl-btn reset-btn" onclick="resetTimer()">🔄</button>
+  <div class="glass-card">
+    <div class="card-main" id="cardMain">Chuqur o‘qish sessiyasi</div>
+    <div class="card-sub" id="cardSub">Keyingi: Tanaffus (5 daq)</div>
+  </div>
+
+  <!-- 1-rasm: Surib faollashtirish tugmasi -->
+  <div class="slider-pill" id="sliderPill">
+    <div class="slider-knob" id="sliderKnob">🌙</div>
+    <div class="slider-label" id="sliderLabel">Focus</div>
+    <div class="slider-chevrons">››</div>
+  </div>
+
+  <!-- 2-rasm: Faol holatdagi tugmalar -->
+  <div class="active-controls" id="activeControls">
+    <button class="round-btn" onclick="resetTimer()" title="Reset">🔄</button>
+    <button class="main-round-btn" id="pauseBtn" onclick="togglePause()">⏸</button>
+    <button class="round-btn" onclick="skipPhase()" title="Skip">⏭</button>
   </div>
 
   <script>
     const tg = window.Telegram && window.Telegram.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
-    function haptic() {
-      try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium'); } catch {}
+    function haptic(style = 'medium') {
+      try { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(style); } catch {}
     }
 
     const params = new URLSearchParams(window.location.search);
     const lang = params.get('lang') || 'uz';
     const T = {
-      uz: { title: '🍅 Fokus Taymer', focus: 'Fokus vaqti', brk: 'Tanaffus', start: '▶️ Boshlash', pause: '⏸ Pauza', resume: '▶️ Davom' },
-      uz_cyrl: { title: '🍅 Фокус Таймер', focus: 'Фокус вақти', brk: 'Танаффус', start: '▶️ Бошлаш', pause: '⏸ Пауза', resume: '▶️ Давом' },
-      ru: { title: '🍅 Таймер Фокуса', focus: 'Время фокуса', brk: 'Перерыв', start: '▶️ Старт', pause: '⏸ Пауза', resume: '▶️ Далее' }
-    }[lang] || { title: '🍅 Fokus Taymer', focus: 'Fokus vaqti', brk: 'Tanaffus', start: '▶️ Boshlash', pause: '⏸ Pauza', resume: '▶️ Davom' };
+      uz: {
+        title: 'FOCUS TIMER', focus: 'FOKUS', brk: 'TANAFFUS',
+        slide: 'Surib boshlang', cardFocus: 'Chuqur o‘qish sessiyasi',
+        cardBrk: 'Dam olish vaqti', nextBrk: 'Keyingi: Tanaffus', nextFocus: 'Keyingi: Fokus',
+        sess: 'Sessiya', min: 'daq'
+      },
+      uz_cyrl: {
+        title: 'FOCUS TIMER', focus: 'ФОКУС', brk: 'ТАНАФФУС',
+        slide: 'Суриб бошланг', cardFocus: 'Чуқур ўқиш сессияси',
+        cardBrk: 'Дам олиш вақти', nextBrk: 'Кейинги: Танаффус', nextFocus: 'Кейинги: Фокус',
+        sess: 'Сессия', min: 'дақ'
+      },
+      ru: {
+        title: 'FOCUS TIMER', focus: 'ФОКУС', brk: 'ПЕРЕРЫВ',
+        slide: 'Свайпните для старта', cardFocus: 'Глубокая учебная сессия',
+        cardBrk: 'Время отдыха', nextBrk: 'Далее: Перерыв', nextFocus: 'Далее: Фокус',
+        sess: 'Сессия', min: 'мин'
+      }
+    }[lang] || {
+      title: 'FOCUS TIMER', focus: 'FOKUS', brk: 'TANAFFUS',
+      slide: 'Surib boshlang', cardFocus: 'Chuqur o‘qish sessiyasi',
+      cardBrk: 'Dam olish vaqti', nextBrk: 'Keyingi: Tanaffus', nextFocus: 'Keyingi: Fokus',
+      sess: 'Sessiya', min: 'daq'
+    };
 
     document.getElementById('title').textContent = T.title;
+    document.getElementById('sliderLabel').textContent = T.slide;
 
-    const CIRC = 2 * Math.PI * 96;
+    const CIRC = 2 * Math.PI * 98;
     let workMins = 25, breakMins = 5;
-    let isBreak = false, running = false, timerId = null;
+    let isBreak = false, running = false, started = false, timerId = null;
+    let sessionNum = 1;
     let totalSec = workMins * 60, leftSec = totalSec;
 
     function updateUI() {
@@ -105,55 +233,113 @@
       const s = String(leftSec % 60).padStart(2, '0');
       document.getElementById('timeDisplay').textContent = `${m}:${s}`;
       document.getElementById('phaseDisplay').textContent = isBreak ? T.brk : T.focus;
+      document.getElementById('sessionDisplay').textContent = `${T.sess} ${sessionNum} / 4`;
+      document.getElementById('cardMain').textContent = isBreak ? T.cardBrk : T.cardFocus;
+      document.getElementById('cardSub').textContent = isBreak
+        ? `${T.nextFocus} (${workMins} ${T.min})`
+        : `${T.nextBrk} (${breakMins} ${T.min})`;
 
       const ring = document.getElementById('ring');
       const frac = totalSec > 0 ? (1 - leftSec / totalSec) : 0;
       ring.style.strokeDashoffset = (CIRC * frac).toFixed(2);
-      ring.style.stroke = isBreak ? 'var(--ok)' : 'var(--accent)';
 
-      document.getElementById('toggleBtn').textContent = running ? T.pause : (leftSec < totalSec ? T.resume : T.start);
+      document.getElementById('sliderPill').style.display = started ? 'none' : 'flex';
+      document.getElementById('activeControls').style.display = started ? 'flex' : 'none';
+      document.getElementById('pauseBtn').textContent = running ? '⏸' : '▶️';
+    }
+
+    function startTimer() {
+      haptic('heavy');
+      started = true;
+      running = true;
+      clearInterval(timerId);
+      timerId = setInterval(() => {
+        if (leftSec > 0) {
+          leftSec -= 1;
+          updateUI();
+        } else {
+          skipPhase();
+        }
+      }, 1000);
+      updateUI();
+    }
+
+    function togglePause() {
+      haptic('light');
+      if (running) {
+        clearInterval(timerId);
+        running = false;
+      } else {
+        running = true;
+        timerId = setInterval(() => {
+          if (leftSec > 0) { leftSec -= 1; updateUI(); }
+          else { skipPhase(); }
+        }, 1000);
+      }
+      updateUI();
+    }
+
+    function skipPhase() {
+      haptic('medium');
+      if (isBreak) {
+        sessionNum = (sessionNum % 4) + 1;
+      }
+      isBreak = !isBreak;
+      totalSec = (isBreak ? breakMins : workMins) * 60;
+      leftSec = totalSec;
+      updateUI();
+    }
+
+    function resetTimer() {
+      haptic('light');
+      clearInterval(timerId);
+      running = false;
+      started = false;
+      isBreak = false;
+      totalSec = workMins * 60;
+      leftSec = totalSec;
+      knob.style.transform = 'translateX(0px)';
+      updateUI();
     }
 
     function setPreset(w, b, el) {
-      haptic();
+      haptic('light');
       document.querySelectorAll('.preset').forEach(p => p.classList.remove('active'));
       el.classList.add('active');
       workMins = w; breakMins = b;
       resetTimer();
     }
 
-    function toggleTimer() {
-      haptic();
-      if (running) {
-        clearInterval(timerId);
-        running = false;
-        updateUI();
-        return;
-      }
-      running = true;
-      timerId = setInterval(() => {
-        if (leftSec > 0) {
-          leftSec -= 1;
-          updateUI();
-        } else {
-          haptic();
-          isBreak = !isBreak;
-          totalSec = (isBreak ? breakMins : workMins) * 60;
-          leftSec = totalSec;
-          updateUI();
-        }
-      }, 1000);
-      updateUI();
-    }
+    // Slide-to-Focus + Tap support
+    const pill = document.getElementById('sliderPill');
+    const knob = document.getElementById('sliderKnob');
+    let dragging = false, startX = 0, currentX = 0;
 
-    function resetTimer() {
-      clearInterval(timerId);
-      running = false;
-      isBreak = false;
-      totalSec = workMins * 60;
-      leftSec = totalSec;
-      updateUI();
-    }
+    function maxSlide() { return Math.max(120, pill.clientWidth - 64); }
+
+    pill.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      startX = e.clientX;
+      currentX = 0;
+      knob.style.transition = 'none';
+      pill.setPointerCapture(e.pointerId);
+    });
+    pill.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      currentX = Math.max(0, Math.min(maxSlide(), e.clientX - startX));
+      knob.style.transform = `translateX(${currentX}px)`;
+    });
+    pill.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      knob.style.transition = 'transform 0.2s ease';
+      if (currentX >= maxSlide() * 0.55 || currentX < 5) {
+        knob.style.transform = `translateX(${maxSlide()}px)`;
+        setTimeout(startTimer, 140);
+      } else {
+        knob.style.transform = 'translateX(0px)';
+      }
+    });
 
     updateUI();
   </script>
