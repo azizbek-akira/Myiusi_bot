@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IUSI — Dars Jadvali</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #0f172a);
+      --sec-bg: var(--tg-theme-secondary-bg-color, #1e293b);
+      --text: var(--tg-theme-text-color, #f8fafc);
+      --hint: var(--tg-theme-hint-color, #94a3b8);
+      --btn: var(--tg-theme-button-color, #2563eb);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --border: rgba(148, 163, 184, 0.22);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 14px 14px 30px; background: var(--bg); color: var(--text); }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .header h1 { font-size: 17px; margin: 0; }
+    .badge { font-size: 11px; padding: 4px 9px; border-radius: 999px; font-weight: 600; background: var(--sec-bg); color: var(--accent); border: 1px solid var(--border); }
+    select {
+      width: 100%; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px;
+      border: 1px solid var(--border); background: var(--sec-bg); color: var(--text); font-size: 14px; outline: none;
+    }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+    .tab {
+      flex: 1; min-width: 48px; padding: 8px 6px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--sec-bg); color: var(--hint); font-size: 12px; font-weight: 600; text-align: center; cursor: pointer;
+    }
+    .tab.active { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
+    .day-title { font-size: 14px; font-weight: 700; color: var(--accent); margin: 12px 0 8px; }
+    .lesson {
+      background: var(--sec-bg); border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px 12px; margin-bottom: 8px; position: relative;
+    }
+    .lesson.now { border-color: var(--ok); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35); }
+    .lesson-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .time { font-size: 12px; font-weight: 700; color: var(--accent); }
+    .room { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+    .subj { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .meta { font-size: 12px; color: var(--hint); }
+    .empty { text-align: center; color: var(--hint); padding: 24px 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1 id="title">📅 Dars Jadvali</h1>
+    <span class="badge">IUSI</span>
+  </div>
+
+  <select id="groupSelect" onchange="onGroupChange()"></select>
+  <div class="tabs" id="tabs"></div>
+  <div id="content"><div class="empty">Yuklanmoqda...</div></div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const params = new URLSearchParams(window.location.search);
+    const lang = params.get('lang') || 'uz';
+    let selectedGroupIdx = parseInt(params.get('group') || '0', 10) || 0;
+
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const DAY_NAMES = {
+      uz: { Monday: 'Dushanba', Tuesday: 'Seshanba', Wednesday: 'Chorshanba', Thursday: 'Payshanba', Friday: 'Juma', ALL: 'Hafta' },
+      uz_cyrl: { Monday: 'Душанба', Tuesday: 'Сешанба', Wednesday: 'Чоршанба', Thursday: 'Пайшанба', Friday: 'Жума', ALL: 'Ҳафта' },
+      ru: { Monday: 'Понедельник', Tuesday: 'Вторник', Wednesday: 'Среда', Thursday: 'Четверг', Friday: 'Пятница', ALL: 'Неделя' }
+    };
+    const DAY_SHORT = {
+      uz: { Monday: 'Du', Tuesday: 'Se', Wednesday: 'Cho', Thursday: 'Pa', Friday: 'Ju', ALL: 'Hafta' },
+      uz_cyrl: { Monday: 'Ду', Tuesday: 'Се', Wednesday: 'Чо', Thursday: 'Па', Friday: 'Жу', ALL: 'Ҳафта' },
+      ru: { Monday: 'Пн', Tuesday: 'Вт', Wednesday: 'Ср', Thursday: 'Чт', Friday: 'Пт', ALL: 'Неделя' }
+    };
+
+    const T = {
+      uz: { title: '📅 Dars Jadvali', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' },
+      uz_cyrl: { title: '📅 Дарс Жадвали', noLessons: '🎉 Бу кунда дарслар йўқ', room: 'Хона', now: '🟢 Ҳозир' },
+      ru: { title: '📅 Расписание', noLessons: '🎉 В этот день пар нет', room: 'Ауд.', now: '🟢 Сейчас' }
+    }[lang] || { title: '📅 Dars Jadvali', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' };
+
+    document.getElementById('title').textContent = T.title;
+
+    let schedulesData = {};
+    let groupNames = [];
+    let activeTab = 'ALL';
+
+    function getTashkentNow() {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Tashkent', weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(now);
+      const m = {};
+      for (const p of parts) m[p.type] = p.value;
+      const h = m.hour === '24' ? '00' : m.hour;
+      return { weekday: m.weekday, hhmm: `${h}:${m.minute}` };
+    }
+
+    function renderTabs() {
+      const tabsEl = document.getElementById('tabs');
+      tabsEl.innerHTML = '';
+      const shortMap = DAY_SHORT[lang] || DAY_SHORT.uz;
+      [...DAYS, 'ALL'].forEach(d => {
+        const btn = document.createElement('button');
+        btn.className = 'tab' + (activeTab === d ? ' active' : '');
+        btn.textContent = shortMap[d];
+        btn.onclick = () => { activeTab = d; renderTabs(); renderLessons(); };
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    function renderLessons() {
+      const gName = groupNames[selectedGroupIdx];
+      const gData = schedulesData[gName] || {};
+      const content = document.getElementById('content');
+      const namesMap = DAY_NAMES[lang] || DAY_NAMES.uz;
+      const { weekday, hhmm } = getTashkentNow();
+
+      const daysToShow = activeTab === 'ALL' ? DAYS : [activeTab];
+      let html = '';
+      for (const d of daysToShow) {
+        const list = gData[d] || [];
+        if (activeTab === 'ALL' && list.length === 0) continue;
+        html += `<div class="day-title">${namesMap[d]}</div>`;
+        if (list.length === 0) {
+          html += `<div class="empty">${T.noLessons}</div>`;
+          continue;
+        }
+        for (const l of list) {
+          const [s, e] = String(l.time || '').split('-');
+          const isNow = d === weekday && s && e && hhmm >= s && hhmm <= e;
+          const roomBadge = l.room ? `<span class="room">🚪 ${T.room}: ${l.room}</span>` : '';
+          const typeStr = l.type ? ` (${l.type})` : '';
+          html += `
+            <div class="lesson${isNow ? ' now' : ''}">
+              <div class="lesson-top">
+                <span class="time">⏰ ${l.time}${isNow ? ' • ' + T.now : ''}</span>
+                ${roomBadge}
+              </div>
+              <div class="subj">${l.subject}${typeStr}</div>
+              ${l.teacher ? `<div class="meta">👨‍🏫 ${l.teacher}</div>` : ''}
+            </div>
+          `;
+        }
+      }
+      content.innerHTML = html || `<div class="empty">${T.noLessons}</div>`;
+    }
+
+    function onGroupChange() {
+      selectedGroupIdx = parseInt(document.getElementById('groupSelect').value, 10) || 0;
+      renderLessons();
+    }
+
+    fetch('/api/schedule')
+      .then(r => r.json())
+      .then(data => {
+        schedulesData = data || {};
+        groupNames = Object.keys(schedulesData);
+        if (selectedGroupIdx >= groupNames.length) selectedGroupIdx = 0;
+
+        const sel = document.getElementById('groupSelect');
+        sel.innerHTML = groupNames.map((g, i) => `<option value="${i}" ${i === selectedGroupIdx ? 'selected' : ''}>${g}</option>`).join('');
+
+        const { weekday } = getTashkentNow();
+        activeTab = DAYS.includes(weekday) ? weekday : 'ALL';
+        renderTabs();
+        renderLessons();
+      })
+      .catch(() => {
+        document.getElementById('content').innerHTML = '<div class="empty">⚠️ Ma’lumot yuklanmadi</div>';
+      });
+  </script>
+</body>
+</html>

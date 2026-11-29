@@ -130,18 +130,41 @@ bot.getMe()
 const PORT = process.env.PORT || 3000;
 const WEBAPP_BASE_URL = (process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 const WEBAPP_FILE = path.join(__dirname, 'webapp.html');
+const SCHEDULE_APP_FILE = path.join(__dirname, 'schedule_app.html');
+const FOCUS_APP_FILE = path.join(__dirname, 'focus_app.html');
 
 const server = http.createServer((req, res) => {
   const reqPath = (req.url || '/').split('?')[0];
   if (reqPath === '/app' || reqPath === '/gpa-app') {
     try {
-      const html = fs.readFileSync(WEBAPP_FILE, 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(html);
+      return res.end(fs.readFileSync(WEBAPP_FILE, 'utf8'));
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('webapp.html topilmadi');
     }
+  }
+  if (reqPath === '/schedule-app') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(SCHEDULE_APP_FILE, 'utf8'));
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('schedule_app.html topilmadi');
+    }
+  }
+  if (reqPath === '/focus-app') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(FOCUS_APP_FILE, 'utf8'));
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('focus_app.html topilmadi');
+    }
+  }
+  if (reqPath === '/api/schedule') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(SCHEDULES));
   }
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('🤖 IUSI Telegram Bot 24/7 faol ishlamoqda!');
@@ -1397,7 +1420,11 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
       ],
       [
         { text: lang === 'ru' ? '🔄 Сменить группу' : "🔄 Guruhni o'zgartirish", callback_data: 'sch:cats' }
-      ]
+      ],
+      ...(WEBAPP_BASE_URL ? [[{
+        text: lang === 'ru' ? '📊 Расписание (Web)' : '📊 Haftalik jadval (Web)',
+        web_app: { url: `${WEBAPP_BASE_URL}/schedule-app?group=${groupIdx}&lang=${lang}` }
+      }]] : [])
     ]
   };
 }
@@ -2089,12 +2116,21 @@ function handleFocusCommand(msg, argText = '') {
   }, minutes * 60 * 1000);
 
   activeFocusTimers.set(chatId, { timerId });
+  const focusOpts = { parse_mode: 'HTML' };
+  if (WEBAPP_BASE_URL && !isGroupChat(msg)) {
+    focusOpts.reply_markup = {
+      inline_keyboard: [[{
+        text: lang === 'ru' ? '🍅 Живой таймер Фокуса' : '🍅 Jonli Fokus Taymer',
+        web_app: { url: `${WEBAPP_BASE_URL}/focus-app?lang=${lang}` }
+      }]]
+    };
+  }
   bot.sendMessage(
     chatId,
     lang === 'ru'
       ? `🍅 <b>Таймер фокуса запущен: ${minutes} мин!</b>\n\nСосредоточьтесь, я сообщу, когда время выйдет.\n<i>Остановить:</i> <code>/fokus stop</code>`
       : `🍅 <b>Fokus taymeri boshlandi: ${minutes} daqiqa!</b>\n\nDiqqatni jamlang, vaqt tugaganda o'zim xabar beraman.\n<i>To'xtatish:</i> <code>/fokus stop</code>`,
-    { parse_mode: 'HTML' }
+    focusOpts
   );
 }
 
