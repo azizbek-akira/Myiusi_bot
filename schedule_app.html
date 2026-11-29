@@ -6,44 +6,112 @@
   <title>IUSI — Dars Jadvali</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root {
-      --bg: var(--tg-theme-bg-color, #0f172a);
-      --sec-bg: var(--tg-theme-secondary-bg-color, #1e293b);
-      --text: var(--tg-theme-text-color, #f8fafc);
-      --hint: var(--tg-theme-hint-color, #94a3b8);
-      --btn: var(--tg-theme-button-color, #2563eb);
-      --btn-text: var(--tg-theme-button-text-color, #ffffff);
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --border: rgba(148, 163, 184, 0.22);
-    }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; padding: 14px 14px 30px; background: var(--bg); color: var(--text); }
-    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .header h1 { font-size: 17px; margin: 0; }
-    .badge { font-size: 11px; padding: 4px 9px; border-radius: 999px; font-weight: 600; background: var(--sec-bg); color: var(--accent); border: 1px solid var(--border); }
+    body {
+      margin: 0; padding: 16px 14px 32px; min-height: 100vh;
+      background: linear-gradient(135deg, #e0c3fc 0%, #d8e2ff 48%, #bde0fe 100%);
+      color: #1e293b;
+    }
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; padding: 0 2px;
+    }
+    .header h1 {
+      font-size: 20px; font-weight: 700; margin: 0; color: #1e1b4b;
+      letter-spacing: -0.3px;
+    }
+    .badge {
+      font-size: 11px; padding: 5px 11px; border-radius: 999px; font-weight: 700;
+      background: rgba(255, 255, 255, 0.72); color: #6d28d9;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 12px rgba(109, 40, 217, 0.08);
+    }
+    .glass-box {
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(31, 38, 135, 0.07);
+    }
+    .controls-card { padding: 10px; margin-bottom: 12px; }
+    .search-wrap {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(255, 255, 255, 0.75); border-radius: 12px;
+      padding: 8px 12px; margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.95);
+    }
+    .search-wrap input {
+      border: none; background: transparent; outline: none; width: 100%;
+      font-size: 13px; color: #1e293b;
+    }
+    .search-wrap input::placeholder { color: #94a3b8; }
     select {
-      width: 100%; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px;
-      border: 1px solid var(--border); background: var(--sec-bg); color: var(--text); font-size: 14px; outline: none;
+      width: 100%; padding: 9px 12px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.8); color: #1e293b;
+      font-size: 13px; font-weight: 600; outline: none;
     }
-    .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+    .tabs {
+      display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px; padding: 2px;
+    }
     .tab {
-      flex: 1; min-width: 48px; padding: 8px 6px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--sec-bg); color: var(--hint); font-size: 12px; font-weight: 600; text-align: center; cursor: pointer;
+      flex: 1; min-width: 46px; padding: 8px 6px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.55);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      color: #475569; font-size: 12px; font-weight: 600;
+      text-align: center; cursor: pointer; transition: all 0.2s ease;
     }
-    .tab.active { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
-    .day-title { font-size: 14px; font-weight: 700; color: var(--accent); margin: 12px 0 8px; }
+    .tab.active {
+      background: linear-gradient(135deg, #8b5cf6, #6366f1);
+      color: #ffffff; border-color: transparent;
+      box-shadow: 0 4px 14px rgba(139, 92, 246, 0.35);
+    }
+    .day-title {
+      font-size: 13px; font-weight: 700; color: #4338ca;
+      margin: 12px 4px 8px; text-transform: uppercase; letter-spacing: 0.4px;
+    }
     .lesson {
-      background: var(--sec-bg); border: 1px solid var(--border); border-radius: 12px;
-      padding: 11px 12px; margin-bottom: 8px; position: relative;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 18px; padding: 13px 14px; margin-bottom: 10px;
+      box-shadow: 0 8px 20px rgba(31, 38, 135, 0.06);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      transition: transform 0.15s ease;
     }
-    .lesson.now { border-color: var(--ok); box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35); }
-    .lesson-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-    .time { font-size: 12px; font-weight: 700; color: var(--accent); }
-    .room { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
-    .subj { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-    .meta { font-size: 12px; color: var(--hint); }
-    .empty { text-align: center; color: var(--hint); padding: 24px 10px; font-size: 14px; }
+    .lesson.now {
+      border: 1.5px solid #10b981;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.18);
+    }
+    .lesson-main { flex: 1; min-width: 0; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .pill {
+      font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      color: #ffffff; letter-spacing: 0.2px;
+    }
+    .pill-time { background: linear-gradient(135deg, #38bdf8, #3b82f6); }
+    .pill-type { background: linear-gradient(135deg, #a855f7, #7c3aed); }
+    .pill-now { background: linear-gradient(135deg, #10b981, #059669); }
+    .subj { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 3px; line-height: 1.3; }
+    .meta { font-size: 12px; color: #64748b; }
+    .room-badge {
+      flex-shrink: 0; min-width: 52px; height: 52px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 4px 12px rgba(31, 38, 135, 0.06);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 4px 8px;
+    }
+    .room-lbl { font-size: 9px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+    .room-num { font-size: 14px; font-weight: 800; color: #4338ca; }
+    .empty {
+      text-align: center; color: #475569; padding: 26px 14px; font-size: 14px;
+      background: rgba(255, 255, 255, 0.6); border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+    }
   </style>
 </head>
 <body>
@@ -52,7 +120,14 @@
     <span class="badge">IUSI</span>
   </div>
 
-  <select id="groupSelect" onchange="onGroupChange()"></select>
+  <div class="glass-box controls-card">
+    <div class="search-wrap">
+      <span>🔍</span>
+      <input type="text" id="groupSearch" placeholder="Guruh qidirish (masalan: 26-01)..." oninput="filterGroups()" />
+    </div>
+    <select id="groupSelect" onchange="onGroupChange()"></select>
+  </div>
+
   <div class="tabs" id="tabs"></div>
   <div id="content"><div class="empty">Yuklanmoqda...</div></div>
 
@@ -77,12 +152,13 @@
     };
 
     const T = {
-      uz: { title: '📅 Dars Jadvali', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' },
-      uz_cyrl: { title: '📅 Дарс Жадвали', noLessons: '🎉 Бу кунда дарслар йўқ', room: 'Хона', now: '🟢 Ҳозир' },
-      ru: { title: '📅 Расписание', noLessons: '🎉 В этот день пар нет', room: 'Ауд.', now: '🟢 Сейчас' }
-    }[lang] || { title: '📅 Dars Jadvali', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' };
+      uz: { title: '📅 Dars Jadvali', search: 'Guruh qidirish (masalan: 26-01)...', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' },
+      uz_cyrl: { title: '📅 Дарс Жадвали', search: 'Гуруҳ қидириш (масалан: 26-01)...', noLessons: '🎉 Бу кунда дарслар йўқ', room: 'Хона', now: '🟢 Ҳозир' },
+      ru: { title: '📅 Расписание', search: 'Поиск группы (напр.: 26-01)...', noLessons: '🎉 В этот день пар нет', room: 'Ауд.', now: '🟢 Сейчас' }
+    }[lang] || { title: '📅 Dars Jadvali', search: 'Guruh qidirish...', noLessons: '🎉 Bu kunda darslar yo‘q', room: 'Xona', now: '🟢 Hozir' };
 
     document.getElementById('title').textContent = T.title;
+    document.getElementById('groupSearch').placeholder = T.search;
 
     let schedulesData = {};
     let groupNames = [];
@@ -97,6 +173,19 @@
       for (const p of parts) m[p.type] = p.value;
       const h = m.hour === '24' ? '00' : m.hour;
       return { weekday: m.weekday, hhmm: `${h}:${m.minute}` };
+    }
+
+    function filterGroups() {
+      const q = document.getElementById('groupSearch').value.trim().toLowerCase();
+      const sel = document.getElementById('groupSelect');
+      const filtered = groupNames
+        .map((g, idx) => ({ g, idx }))
+        .filter(item => !q || item.g.toLowerCase().includes(q));
+      sel.innerHTML = filtered.map(item => `<option value="${item.idx}" ${item.idx === selectedGroupIdx ? 'selected' : ''}>${item.g}</option>`).join('');
+      if (filtered.length > 0 && !filtered.some(x => x.idx === selectedGroupIdx)) {
+        selectedGroupIdx = filtered[0].idx;
+        renderLessons();
+      }
     }
 
     function renderTabs() {
@@ -132,16 +221,23 @@
         for (const l of list) {
           const [s, e] = String(l.time || '').split('-');
           const isNow = d === weekday && s && e && hhmm >= s && hhmm <= e;
-          const roomBadge = l.room ? `<span class="room">🚪 ${T.room}: ${l.room}</span>` : '';
-          const typeStr = l.type ? ` (${l.type})` : '';
+          const roomBox = l.room
+            ? `<div class="room-badge"><span class="room-lbl">${T.room}</span><span class="room-num">${l.room}</span></div>`
+            : '';
+          const typePill = l.type ? `<span class="pill pill-type">${l.type}</span>` : '';
+          const nowPill = isNow ? `<span class="pill pill-now">${T.now}</span>` : '';
           html += `
             <div class="lesson${isNow ? ' now' : ''}">
-              <div class="lesson-top">
-                <span class="time">⏰ ${l.time}${isNow ? ' • ' + T.now : ''}</span>
-                ${roomBadge}
+              <div class="lesson-main">
+                <div class="pills">
+                  <span class="pill pill-time">⏰ ${l.time}</span>
+                  ${typePill}
+                  ${nowPill}
+                </div>
+                <div class="subj">${l.subject}</div>
+                ${l.teacher ? `<div class="meta">👨‍🏫 ${l.teacher}</div>` : ''}
               </div>
-              <div class="subj">${l.subject}${typeStr}</div>
-              ${l.teacher ? `<div class="meta">👨‍🏫 ${l.teacher}</div>` : ''}
+              ${roomBox}
             </div>
           `;
         }
@@ -161,9 +257,7 @@
         groupNames = Object.keys(schedulesData);
         if (selectedGroupIdx >= groupNames.length) selectedGroupIdx = 0;
 
-        const sel = document.getElementById('groupSelect');
-        sel.innerHTML = groupNames.map((g, i) => `<option value="${i}" ${i === selectedGroupIdx ? 'selected' : ''}>${g}</option>`).join('');
-
+        filterGroups();
         const { weekday } = getTashkentNow();
         activeTab = DAYS.includes(weekday) ? weekday : 'ALL';
         renderTabs();
