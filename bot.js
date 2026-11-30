@@ -7,6 +7,12 @@ const XLSX = require('xlsx');
 
 const SCHEDULES_FILE = path.join(__dirname, 'schedules.json');
 const SCHEDULES_BACKUP_FILE = path.join(__dirname, 'schedules.backup.json');
+let ROOMS_DB = {};
+try {
+  ROOMS_DB = require('./rooms.json');
+} catch {
+  ROOMS_DB = {};
+}
 
 function loadSchedulesFromDisk() {
   try {
@@ -1652,13 +1658,34 @@ function checkRateLimit(userId, chatId) {
 
 // ==================== BO'SH XONALAR MODULI (/xona) ====================
 const TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
+function getRoomFloor(roomNum) {
+  const key = String(roomNum || '').trim();
+  if (ROOMS_DB[key] && Number.isInteger(ROOMS_DB[key].floor)) return ROOMS_DB[key].floor;
+  const n = Number(key);
+  if (!isNaN(n)) return n < 100 ? -1 : Math.floor(n / 100);
+  return 1;
+}
+function getRoomLabel(roomNum, lang = 'uz') {
+  const info = ROOMS_DB[String(roomNum || '').trim()];
+  if (!info) return '';
+  return lang === 'ru' ? (info.nameRu || info.name) : info.name;
+}
 function computeAllRooms(schedulesObj) {
   const set = new Set();
+  for (const [rNum, info] of Object.entries(ROOMS_DB)) {
+    if (info.block === 'study' || info.block === 'special') {
+      set.add(rNum);
+    }
+  }
   for (const g of Object.values(schedulesObj)) {
     for (const lessons of Object.values(g)) {
       for (const l of lessons) {
-        if (l.room && /^\d+$/.test(String(l.room).trim())) {
-          set.add(String(l.room).trim());
+        const r = String(l.room || '').trim();
+        if (r && /^\d+$/.test(r)) {
+          const blk = ROOMS_DB[r]?.block;
+          if (!blk || blk === 'study' || blk === 'special') {
+            set.add(r);
+          }
         }
       }
     }
@@ -1779,12 +1806,12 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
   } else {
     const byFloor = {};
     for (const r of freeRooms) {
-      const fl = Math.floor(Number(r) / 100);
+      const fl = getRoomFloor(r);
       if (!byFloor[fl]) byFloor[fl] = [];
       const until = floorFilter ? getFreeUntilLabel(r, dayName, slot, lang) : '';
       byFloor[fl].push(`<code>${r}</code>${until}`);
     }
-    for (const fl of Object.keys(byFloor).sort()) {
+    for (const fl of Object.keys(byFloor).sort((a, b) => Number(a) - Number(b))) {
       const flNum = Number(fl);
       const desc = floorDescMap[flNum] ? ` <i>(${floorDescMap[flNum]})</i>` : '';
       text += lang === 'ru'
@@ -1814,7 +1841,7 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
     callback_data: `rm:${dayName}:${idx}:${flVal}:${viewMode}`
   }));
 
-  const floorBtns = [1, 2, 3, 4, 5].map((fl) => ({
+  const floorBtns = [-1, 1, 2, 3, 4, 5].map((fl) => ({
     text: (floorFilter === fl ? '• ' : '') + (lang === 'ru' ? `${fl}-эт` : `${fl}-qv`),
     callback_data: `rm:${dayName}:${safeSlotIdx}:${fl}:${viewMode}`
   }));
@@ -1832,6 +1859,14 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
       [
         { text: (flVal === 0 ? '• ' : '') + (lang === 'ru' ? '🌐 Все этажи' : '🌐 Barcha qavatlar'), callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}` },
         { text: modeBtnText, callback_data: `rm:${dayName}:${safeSlotIdx}:${flVal}:${nextMode}` }
+      ],
+      [
+        { text: lang === 'ru' ? '🎯 Спец. и практические ауд.' : '🎯 Maxsus va amaliyot xonalari', callback_data: 'rmblk:special' },
+        { text: lang === 'ru' ? '🏢 Деканат и отделы' : '🏢 Dekanat va bo‘limlar', callback_data: 'rmblk:admin' }
+      ],
+      [
+        { text: lang === 'ru' ? '🏛 Кампус и сервисы' : '🏛 Kampus va xizmatlar', callback_data: 'rmblk:service' },
+        { text: lang === 'ru' ? '🏥 Медпункт (114)' : '🏥 Tibbiyot xonasi (114)', callback_data: 'rmblk:med' }
       ]
     ]
   };
@@ -1841,6 +1876,18 @@ function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
   const { hhmm } = getTashkentTimeInfo();
   const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
   const { slot: curSlot, status } = getActiveOrNextSlot(hhmm);
+  const dbInfo = ROOMS_DB[String(roomNum || '').trim()];
+  const roomDesc = dbInfo ? (lang === 'ru' ? (dbInfo.nameRu || dbInfo.name) : dbInfo.name) : '';
+  const floorNum = getRoomFloor(roomNum);
+  const floorTag = dbInfo
+    ? (lang === 'ru' ? `${floorNum}-й этаж` : `${floorNum}-qavat`)
+    : '';
+
+  if (dbInfo && (dbInfo.block === 'admin' || dbInfo.block === 'service' || dbInfo.block === 'unnamed')) {
+    return lang === 'ru'
+      ? `🚪 <b>Аудитория ${escapeHtml(roomNum)}</b> (${floorTag})\n📌 <b>Назначение:</b> ${escapeHtml(roomDesc)}\n\n<i>ℹ️ Это не учебная аудитория (в расписании пар не используется).</i>`
+      : `🚪 <b>${escapeHtml(roomNum)}-xona</b> (${floorTag})\n📌 <b>Vazifasi:</b> ${escapeHtml(roomDesc)}\n\n<i>ℹ️ Bu dars xonasi emas (dars jadvalida ishlatilmaydi).</i>`;
+  }
 
   const daySchedule = [];
   for (const s of TIME_SLOTS) {
@@ -1848,9 +1895,10 @@ function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
     daySchedule.push({ time: s, info: busy.get(roomNum) || null });
   }
 
+  const titleDesc = roomDesc ? ` — <i>${escapeHtml(roomDesc)}</i>` : '';
   let text = lang === 'ru'
-    ? `🚪 <b>Статус аудитории ${escapeHtml(roomNum)} (${dayLabel})</b>\n\n`
-    : `🚪 <b>${escapeHtml(roomNum)}-xona holati (${dayLabel})</b>\n\n`;
+    ? `🚪 <b>Статус аудитории ${escapeHtml(roomNum)} (${dayLabel})</b>${titleDesc}\n\n`
+    : `🚪 <b>${escapeHtml(roomNum)}-xona holati (${dayLabel})</b>${titleDesc}\n\n`;
 
   if (!WEEKDAYS.includes(dayName)) {
     text += lang === 'ru'
@@ -1886,6 +1934,49 @@ function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
   return text;
 }
 
+function formatRoomBlockText(blockKey, lang = 'uz') {
+  if (blockKey === 'med') {
+    return lang === 'ru'
+      ? `🏥 <b>Медпункт (Экстренная помощь)</b>\n\n📍 <b>Этаж:</b> 1-й этаж\n🚪 <b>Кабинет:</b> <code>114</code>\n\n<i>При плохом самочувствии или травме сразу обращайтесь в 114-й кабинет.</i>`
+      : `🏥 <b>Tibbiyot xonasi (Tezkor yordam)</b>\n\n📍 <b>Qavat:</b> 1-qavat\n🚪 <b>Xona:</b> <code>114</code>\n\n<i>O'zingizni yomon his qilsangiz yoki yordam kerak bo'lsa, darhol 114-xonaga murojaat qiling.</i>`;
+  }
+
+  const titles = {
+    special: lang === 'ru' ? '🎯 <b>Спец. и практические аудитории</b>' : '🎯 <b>Maxsus va amaliyot xonalari</b>',
+    admin: lang === 'ru' ? '🏢 <b>Деканат и отделы</b>' : '🏢 <b>Dekanat va bo‘limlar</b>',
+    service: lang === 'ru' ? '🏛 <b>Кампус и сервисы</b>' : '🏛 <b>Kampus va xizmatlar</b>'
+  };
+
+  const { weekday, hhmm } = getTashkentTimeInfo();
+  const { slot, status } = getActiveOrNextSlot(hhmm);
+  const busyNow = (blockKey === 'special' && WEEKDAYS.includes(weekday) && status === 'now')
+    ? getBusyRoomsMap(weekday, slot)
+    : null;
+
+  const byFloor = {};
+  for (const [rNum, info] of Object.entries(ROOMS_DB)) {
+    if (info.block !== blockKey) continue;
+    const fl = info.floor;
+    if (!byFloor[fl]) byFloor[fl] = [];
+    const label = lang === 'ru' ? (info.nameRu || info.name) : info.name;
+    let statusTag = '';
+    if (busyNow) {
+      statusTag = busyNow.has(rNum) ? ' 🔴' : ' 🟢';
+    }
+    byFloor[fl].push(`• <code>${rNum}</code>${statusTag} — ${escapeHtml(label)}`);
+  }
+
+  let text = `${titles[blockKey] || ''}\n\n`;
+  const floors = Object.keys(byFloor).sort((a, b) => Number(a) - Number(b));
+  for (const fl of floors) {
+    text += `🏢 <b>${fl}-${lang === 'ru' ? 'й этаж' : 'qavat'}</b>\n${byFloor[fl].join('\n')}\n\n`;
+  }
+  if (busyNow) {
+    text += lang === 'ru' ? '<i>🟢 Свободна сейчас | 🔴 Занята</i>' : '<i>🟢 Hozir bo‘sh | 🔴 Band</i>';
+  }
+  return text.trim();
+}
+
 function handleRoomCommand(msg, argText = '') {
   const chatId = msg.chat.id;
   const lang = getLang(chatId);
@@ -1896,7 +1987,7 @@ function handleRoomCommand(msg, argText = '') {
   const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
 
   if (arg) {
-    const floorMatch = arg.match(/^([1-5])(?:-?\s*(?:qavat|эт|этаж))?$/i);
+    const floorMatch = arg.match(/^(-1|[1-5])(?:-?\s*(?:qavat|эт|этаж))?$/i);
     if (floorMatch) {
       const fl = parseInt(floorMatch[1], 10);
       return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free', lang), {
@@ -3360,6 +3451,27 @@ bot.on('callback_query', async (query) => {
       message_id: query.message.message_id,
       parse_mode: 'HTML',
       reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode, lang)
+    }).catch(() => {});
+  }
+
+  // 0.2. Xona bloklari tugmalari (rmblk:special|admin|service|med)
+  if (data.startsWith('rmblk:')) {
+    const blockKey = data.split(':')[1];
+    const { weekday, hhmm } = getTashkentTimeInfo();
+    const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
+    const { slot } = getActiveOrNextSlot(hhmm);
+    const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
+    await bot.answerCallbackQuery(query.id);
+    return bot.editMessageText(formatRoomBlockText(blockKey, lang), {
+      chat_id: chatId,
+      message_id: query.message.message_id,
+      parse_mode: 'HTML',
+      reply_markup: {
+        inline_keyboard: [[{
+          text: lang === 'ru' ? '⬅️ Назад к аудиториям' : '⬅️ Xonalarga qaytish',
+          callback_data: `rm:${activeDay}:${slotIdx}:0:free`
+        }]]
+      }
     }).catch(() => {});
   }
 
