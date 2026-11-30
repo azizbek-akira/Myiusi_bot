@@ -23,7 +23,7 @@
   "114": { "floor": 1, "block": "service", "name": "Tibbiyot xonasi", "nameRu": "Медпункт" },
 
   "201": { "floor": 2, "block": "unnamed", "name": "Nomsiz xona", "nameRu": "Помещение без названия" },
-  "202": { "floor": 2, "block": "admin", "name": "Prorektor", "nameRu": "Проректор" },
+  "202": { "floor": 2, "block": "admin", "name": "Prorektor xonasi", "nameRu": "Кабинет проректора" },
   "203": { "floor": 2, "block": "admin", "name": "Yoshlar bilan ishlash, ma'naviyat va ma'rifat bo'limi boshlig'i", "nameRu": "Отдел по работе с молодёжью и духовно-просветительской работе" },
   "204": { "floor": 2, "block": "admin", "name": "Tyutorlar xonasi", "nameRu": "Кабинет тьюторов" },
   "205": { "floor": 2, "block": "admin", "name": "O'qituvchilar xonasi", "nameRu": "Преподавательская" },
