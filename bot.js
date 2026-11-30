@@ -138,6 +138,7 @@ const WEBAPP_BASE_URL = (process.env.WEBAPP_URL || process.env.RENDER_EXTERNAL_U
 const WEBAPP_FILE = path.join(__dirname, 'webapp.html');
 const SCHEDULE_APP_FILE = path.join(__dirname, 'schedule_app.html');
 const FOCUS_APP_FILE = path.join(__dirname, 'focus_app.html');
+const ROOMS_APP_FILE = path.join(__dirname, 'rooms_app.html');
 
 const server = http.createServer((req, res) => {
   const reqPath = (req.url || '/').split('?')[0];
@@ -167,6 +168,26 @@ const server = http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('focus_app.html topilmadi');
     }
+  }
+  if (reqPath === '/rooms-app') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(ROOMS_APP_FILE, 'utf8'));
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('rooms_app.html topilmadi');
+    }
+  }
+  if (reqPath === '/api/rooms') {
+    const { weekday, hhmm } = getTashkentTimeInfo();
+    const { slot, status } = getActiveOrNextSlot(hhmm);
+    const busyObj = {};
+    if (WEEKDAYS.includes(weekday) && status === 'now') {
+      const bMap = getBusyRoomsMap(weekday, slot);
+      for (const [k, v] of bMap.entries()) busyObj[k] = v;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ rooms: ROOMS_DB, busy: busyObj, slot: status === 'now' ? slot : 'IUSI' }));
   }
   if (reqPath === '/api/schedule') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1867,7 +1888,11 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
       [
         { text: lang === 'ru' ? '🏛 Кампус и сервисы' : '🏛 Kampus va xizmatlar', callback_data: 'rmblk:service' },
         { text: lang === 'ru' ? '🏥 Медпункт (114)' : '🏥 Tibbiyot xonasi (114)', callback_data: 'rmblk:med' }
-      ]
+      ],
+      ...(WEBAPP_BASE_URL ? [[{
+        text: lang === 'ru' ? '🗺 Карта аудиторий (Web)' : '🗺 Xonalar xaritasi (Web)',
+        web_app: { url: `${WEBAPP_BASE_URL}/rooms-app?lang=${lang}` }
+      }]] : [])
     ]
   };
 }
