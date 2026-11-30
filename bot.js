@@ -421,7 +421,7 @@ console.log("======================================");
 // Telegram chap tomondagi Menu tugmasini sozlash (O'zbekcha va Ruscha)
 bot.setMyCommands([
   { command: 'jadval', description: '📅 Dars jadvali (guruh tanlash va ko‘rish)' },
-  { command: 'xona', description: '🚪 Bo‘sh xonalarni topish (/xona 210)' },
+  { command: 'xona', description: '🚪 Xonalar: bo‘sh aud., dekanat, kutubxona (/xona 210)' },
   { command: 'ustoz', description: "👨‍🏫 O'qituvchini topish (/ustoz Ism)" },
   { command: 'gpa', description: '📊 GPA ball kalkulyatori (/gpa 4:88, 6:76)' },
   { command: 'fokus', description: '🍅 Pomodoro dars taymeri (/fokus 25)' },
@@ -440,7 +440,7 @@ bot.setMyCommands([
 
 bot.setMyCommands([
   { command: 'jadval', description: '📅 Расписание занятий (выбор группы)' },
-  { command: 'xona', description: '🚪 Свободные аудитории (/xona 210)' },
+  { command: 'xona', description: '🚪 Кабинеты: свободные ауд., деканат, ИРЦ (/xona 210)' },
   { command: 'ustoz', description: '👨‍🏫 Поиск преподавателя (/ustoz Имя)' },
   { command: 'gpa', description: '📊 Калькулятор GPA (/gpa 4:88, 6:76)' },
   { command: 'fokus', description: '🍅 Таймер Помодоро (/fokus 25)' },
@@ -890,7 +890,7 @@ function sendWelcome(msg) {
 • 🎙 <b>Голосовые:</b> отправьте голосовое — прослушаю и отвечу
 • 📄 <b>Файлы:</b> анализирую PDF, TXT, код (с кнопками конспекта, карточек и теста)
 • 📅 <b>/jadval</b> — Расписание всех групп (напоминания в 07:30 и за 10 мин до пары!)
-• 🚪 <b>/xona [номер/этаж]</b> — Поиск свободных аудиторий прямо сейчас
+• 🚪 <b>/xona [номер/этаж]</b> — Свободные ауд., деканат, библиотека и все кабинеты
 • 👨‍🏫 <b>/ustoz [имя]</b> — Расписание преподавателя и в какой он аудитории
 • 📊 <b>/gpa</b> — Кредитно-модульный калькулятор GPA
 • 🍅 <b>/fokus [минуты]</b> — Таймер Помодоро (25/5) для учёбы
@@ -918,7 +918,7 @@ Dars jadvali (${GROUP_NAMES.length} ta guruh), bo'sh xonalar, ustozlar jadvali, 
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
 • 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman (konspekt, flashcard, test tugmalari bilan)
 • 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (07:30 va darsdan 10 daq oldin eslatma!)
-• 🚪 <b>/xona [raqam/qavat]</b> — Ayni damda bo'sh xonalarni topish
+• 🚪 <b>/xona [raqam/qavat]</b> — Bo'sh xonalar, dekanat, kutubxona va barcha xonalar
 • 👨‍🏫 <b>/ustoz [ism]</b> — O'qituvchining dars jadvali va qaysi xonada ekanini topish
 • 📊 <b>/gpa</b> — Kredit-modul GPA kalkulyatori
 • 🍅 <b>/fokus [daqiqa]</b> — 25/5 Pomodoro dars taymeri
@@ -3703,7 +3703,7 @@ bot.on('message', async (msg) => {
       trackStat(msg, '/jadval');
       return handleScheduleCommand(msg, '');
     }
-    if (msg.text === "🚪 Bo'sh xona" || msg.text === '🚪 Бўш хона' || msg.text === '🚪 Свободные ауд.') {
+    if (msg.text === '🚪 Xonalar' || msg.text === '🚪 Хоналар' || msg.text === '🚪 Кабинеты' || msg.text === "🚪 Bo'sh xona" || msg.text === '🚪 Бўш хона' || msg.text === '🚪 Свободные ауд.') {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       trackStat(msg, '/xona');
