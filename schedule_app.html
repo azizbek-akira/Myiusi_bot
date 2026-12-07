@@ -11,7 +11,28 @@
       margin: 0; padding: 16px 14px 32px; min-height: 100vh;
       background: linear-gradient(135deg, #e0c3fc 0%, #d8e2ff 48%, #bde0fe 100%);
       color: #1e293b;
+      transition: background 0.3s ease, color 0.3s ease;
     }
+    body.evening {
+      background: radial-gradient(circle at 20% 15%, #1d4ed8 0%, #0a1938 45%, #030816 100%);
+      color: #f8fafc;
+    }
+    body.evening .header h1, body.evening .day-title { color: #e0f2fe; }
+    body.evening .glass-box, body.evening .lesson {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+    }
+    body.evening .subj { color: #f8fafc; }
+    body.evening .meta { color: #94a3b8; }
+    body.evening .room-badge { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); }
+    body.evening .room-num { color: #38bdf8; }
+    body.evening .room-lbl { color: #cbd5e1; }
+    body.evening .search-wrap, body.evening select {
+      background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); color: #f8fafc;
+    }
+    body.evening select option { background: #0f172a; color: #f8fafc; }
+    body.evening .tab { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #cbd5e1; }
     .header {
       display: flex; align-items: center; justify-content: space-between;
       margin-bottom: 14px; padding: 0 2px;
@@ -201,9 +222,23 @@
       });
     }
 
+    function isEveningGroup(gName, gData) {
+      if (/kechki|вечер|26k-/i.test(String(gName || ''))) return true;
+      for (const list of Object.values(gData || {})) {
+        for (const l of list) {
+          const m = String(l.time || '').match(/^(\d{1,2}):/);
+          if (m && parseInt(m[1], 10) >= 17) return true;
+        }
+      }
+      return false;
+    }
+
     function renderLessons() {
       const gName = groupNames[selectedGroupIdx];
       const gData = schedulesData[gName] || {};
+      const isEve = isEveningGroup(gName, gData);
+      document.body.classList.toggle('evening', isEve);
+      document.querySelector('.badge').textContent = isEve ? '🌙 Kechki' : '☀️ Kunduzgi';
       const content = document.getElementById('content');
       const namesMap = DAY_NAMES[lang] || DAY_NAMES.uz;
       const { weekday, hhmm } = getTashkentNow();

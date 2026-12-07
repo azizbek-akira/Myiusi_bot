@@ -1323,6 +1323,27 @@ const SCHEDULE_CATEGORIES = [
   { key: 'other', label: '📰 Jurnalistika & Pedagogika', labelRu: '📰 Журналистика и Педагогика', match: /jurnalist|boshlang/i }
 ];
 
+function isEveningGroup(groupName) {
+  if (/kechki|вечер/i.test(String(groupName || ''))) return true;
+  const days = SCHEDULES[groupName] || {};
+  for (const lessons of Object.values(days)) {
+    for (const l of lessons) {
+      const m = String(l.time || '').match(/^(\d{1,2}):/);
+      if (m && parseInt(m[1], 10) >= 17) return true;
+    }
+  }
+  return false;
+}
+
+function buildShiftKeyboard(lang = 'uz') {
+  return {
+    inline_keyboard: [[
+      { text: lang === 'ru' ? '☀️ Дневное обучение' : "☀️ Kunduzgi ta'lim", callback_data: 'sch:shift:day' },
+      { text: lang === 'ru' ? '🌙 Вечернее обучение' : "🌙 Kechki ta'lim", callback_data: 'sch:shift:eve' }
+    ]]
+  };
+}
+
 function loadSchedulePrefs() {
   try {
     if (fs.existsSync(USER_SCHEDULES_FILE)) {
@@ -1383,13 +1404,17 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang
 
   const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
   const lessons = groupData[dayName] || [];
+  const isEve = isEveningGroup(groupName);
+  const shiftBadge = isEve
+    ? (lang === 'ru' ? '🌙 <i>Вечернее обучение</i>' : "🌙 <i>Kechki ta'lim</i>")
+    : (lang === 'ru' ? '☀️ <i>Дневное обучение</i>' : "☀️ <i>Kunduzgi ta'lim</i>");
   const headerPrefix = isMorningNotice
     ? (lang === 'ru' ? `🌅 <b>Доброе утро! Ваше расписание на сегодня</b>` : `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`)
     : (lang === 'ru' ? `📅 <b>Расписание занятий</b>` : `📅 <b>Dars jadvali</b>`);
 
   let text = lang === 'ru'
-    ? `${headerPrefix}\n🎓 Группа: <b>${escapeHtml(groupName)}</b>\n📆 День: <b>${dayLabel}</b>\n\n`
-    : `${headerPrefix}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayLabel}</b>\n\n`;
+    ? `${headerPrefix}\n${shiftBadge}\n🎓 Группа: <b>${escapeHtml(groupName)}</b>\n📆 День: <b>${dayLabel}</b>\n\n`
+    : `${headerPrefix}\n${shiftBadge}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayLabel}</b>\n\n`;
 
   if (lessons.length === 0) {
     text += lang === 'ru'
@@ -1446,7 +1471,7 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
         }
       ],
       [
-        { text: lang === 'ru' ? '🔄 Сменить группу' : "🔄 Guruhni o'zgartirish", callback_data: 'sch:cats' }
+        { text: lang === 'ru' ? '🔄 Сменить группу' : "🔄 Guruhni o'zgartirish", callback_data: 'sch:shifts' }
       ],
       ...(WEBAPP_BASE_URL ? [[{
         text: lang === 'ru' ? '📊 Расписание (Web)' : '📊 Haftalik jadval (Web)',
@@ -1456,29 +1481,56 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
   };
 }
 
-function buildCategoryKeyboard(lang = 'uz') {
+function buildCategoryKeyboard(lang = 'uz', shift = 'day') {
+  const isEve = shift === 'eve';
+  const availableCats = [];
+  SCHEDULE_CATEGORIES.forEach((cat, idx) => {
+    const hasGroups = GROUP_NAMES.some((name) => isEveningGroup(name) === isEve && cat.match.test(name));
+    if (hasGroups) availableCats.push({ cat, idx });
+  });
+
+  // Agar kechki guruhlar alohida kategoriyaga tushmasa, barcha mos guruhlarni to'g'ridan-to'g'ri chiqaramiz
+  if (availableCats.length === 0) {
+    const matched = [];
+    GROUP_NAMES.forEach((name, idx) => {
+      if (isEveningGroup(name) === isEve) matched.push({ name, idx });
+    });
+    const rows = [];
+    for (let i = 0; i < matched.length; i += 2) {
+      const row = [{ text: matched[i].name, callback_data: `sch:g:${matched[i].idx}` }];
+      if (matched[i + 1]) row.push({ text: matched[i + 1].name, callback_data: `sch:g:${matched[i + 1].idx}` });
+      rows.push(row);
+    }
+    rows.push([{ text: lang === 'ru' ? '⬅️ Назад (Дневное / Вечернее)' : '⬅️ Orqaga (Kunduzgi / Kechki)', callback_data: 'sch:shifts' }]);
+    return { inline_keyboard: rows };
+  }
+
   const rows = [];
-  for (let i = 0; i < SCHEDULE_CATEGORIES.length; i += 2) {
+  for (let i = 0; i < availableCats.length; i += 2) {
+    const c1 = availableCats[i];
     const row = [{
-      text: lang === 'ru' ? SCHEDULE_CATEGORIES[i].labelRu : SCHEDULE_CATEGORIES[i].label,
-      callback_data: `sch:c:${i}`
+      text: lang === 'ru' ? c1.cat.labelRu : c1.cat.label,
+      callback_data: `sch:c:${c1.idx}:${shift}`
     }];
-    if (SCHEDULE_CATEGORIES[i + 1]) {
+    if (availableCats[i + 1]) {
+      const c2 = availableCats[i + 1];
       row.push({
-        text: lang === 'ru' ? SCHEDULE_CATEGORIES[i + 1].labelRu : SCHEDULE_CATEGORIES[i + 1].label,
-        callback_data: `sch:c:${i + 1}`
+        text: lang === 'ru' ? c2.cat.labelRu : c2.cat.label,
+        callback_data: `sch:c:${c2.idx}:${shift}`
       });
     }
     rows.push(row);
   }
+  rows.push([{ text: lang === 'ru' ? '⬅️ Назад (Дневное / Вечернее)' : '⬅️ Orqaga (Kunduzgi / Kechki)', callback_data: 'sch:shifts' }]);
   return { inline_keyboard: rows };
 }
 
-function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz') {
+function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz', shift = 'day') {
+  const isEve = shift === 'eve';
   const cat = SCHEDULE_CATEGORIES[catIdx];
   const matched = [];
   GROUP_NAMES.forEach((name, idx) => {
-    if (cat && cat.match.test(name)) {
+    if (cat && cat.match.test(name) && isEveningGroup(name) === isEve) {
       matched.push({ name, idx });
     }
   });
@@ -1497,7 +1549,7 @@ function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz') {
     }
     rows.push(row);
   }
-  rows.push([{ text: lang === 'ru' ? '⬅️ Назад к направлениям' : '⬅️ Yo‘nalishlarga qaytish', callback_data: 'sch:cats' }]);
+  rows.push([{ text: lang === 'ru' ? '⬅️ Назад к направлениям' : '⬅️ Yo‘nalishlarga qaytish', callback_data: `sch:shift:${shift}` }]);
   return { inline_keyboard: rows };
 }
 
@@ -1561,9 +1613,9 @@ function handleScheduleCommand(msg, queryArg = '') {
   return bot.sendMessage(
     chatId,
     lang === 'ru'
-      ? "📅 <b>Расписание занятий</b>\n\nВыберите ваше направление и группу (или найдите через <code>/jadval 26-01</code>):"
-      : "📅 <b>Dars jadvali</b>\n\nO'z yo'nalishingiz va guruhingizni tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
-    { parse_mode: 'HTML', reply_markup: buildCategoryKeyboard(lang) }
+      ? "📅 <b>Расписание занятий</b>\n\nВыберите форму обучения (или найдите группу через <code>/jadval 26-01</code>):"
+      : "📅 <b>Dars jadvali</b>\n\nTa'lim shaklini tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
+    { parse_mode: 'HTML', reply_markup: buildShiftKeyboard(lang) }
   );
 }
 
@@ -1577,8 +1629,9 @@ function getMinus10Time(startTimeStr) {
   return `${hh}:${mm}`;
 }
 
-// Har kuni 07:30 da tonggi jadval + darsdan 10 daqiqa oldin eslatma (Toshkent vaqti)
+// Har kuni 07:30 da kunduzgi va 15:00 da kechki kunlik jadval + darsdan 10 daqiqa oldin eslatma (Toshkent vaqti)
 let lastMorningSentDate = '';
+let lastEveningSentDate = '';
 let lastPreLessonDate = '';
 const sentPreLessonKeys = new Set();
 
@@ -1592,15 +1645,15 @@ setInterval(async () => {
       sentPreLessonKeys.clear();
     }
 
-    // 1. 07:30 kunlik jadval
+    // 1. 07:30 kunlik jadval (Kunduzgi ta'lim)
     if (hour === '07' && minute === '30' && lastMorningSentDate !== dateStr) {
       lastMorningSentDate = dateStr;
-      console.log(`🌅 07:30 tonggi dars jadvali tarqatilmoqda (${dateStr}, ${weekday})...`);
+      console.log(`🌅 07:30 kunduzgi dars jadvali tarqatilmoqda (${dateStr}, ${weekday})...`);
 
       for (const [chatId, pref] of userSchedulePrefs.entries()) {
         if (pref.notify === false) continue;
         const groupName = GROUP_NAMES[pref.groupIdx];
-        if (!groupName) continue;
+        if (!groupName || isEveningGroup(groupName)) continue;
 
         const lang = getLang(chatId);
         const text = formatDayScheduleText(groupName, weekday, true, lang);
@@ -1609,6 +1662,27 @@ setInterval(async () => {
           reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
         }).catch((err) => {
           console.warn(`07:30 eslatma xatosi (${chatId}):`, err.message);
+        });
+      }
+    }
+
+    // 1.5. 15:00 kunlik jadval (Kechki ta'lim)
+    if (hour === '15' && minute === '00' && lastEveningSentDate !== dateStr) {
+      lastEveningSentDate = dateStr;
+      console.log(`🌙 15:00 kechki dars jadvali tarqatilmoqda (${dateStr}, ${weekday})...`);
+
+      for (const [chatId, pref] of userSchedulePrefs.entries()) {
+        if (pref.notify === false) continue;
+        const groupName = GROUP_NAMES[pref.groupIdx];
+        if (!groupName || !isEveningGroup(groupName)) continue;
+
+        const lang = getLang(chatId);
+        const text = formatDayScheduleText(groupName, weekday, true, lang);
+        await bot.sendMessage(chatId, text, {
+          parse_mode: 'HTML',
+          reply_markup: buildScheduleKeyboard(chatId, pref.groupIdx, weekday)
+        }).catch((err) => {
+          console.warn(`15:00 eslatma xatosi (${chatId}):`, err.message);
         });
       }
     }
@@ -3322,6 +3396,33 @@ bot.on('callback_query', async (query) => {
     const parts = data.split(':');
     const action = parts[1];
 
+    if (action === 'shifts') {
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        lang === 'ru' ? "📅 <b>Выберите форму обучения:</b>" : "📅 <b>Ta'lim shaklini tanlang:</b>",
+        {
+          chat_id: chatId,
+          message_id: query.message.message_id,
+          parse_mode: 'HTML',
+          reply_markup: buildShiftKeyboard(lang)
+        }
+      );
+    }
+
+    if (action === 'shift') {
+      const shift = parts[2] === 'eve' ? 'eve' : 'day';
+      const shiftTitle = shift === 'eve'
+        ? (lang === 'ru' ? "🌙 <b>Вечернее обучение</b>\nВыберите направление или группу:" : "🌙 <b>Kechki ta'lim</b>\nYo'nalish yoki guruhni tanlang:")
+        : (lang === 'ru' ? "☀️ <b>Дневное обучение</b>\nВыберите направление:" : "☀️ <b>Kunduzgi ta'lim</b>\nYo'nalishingizni tanlang:");
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(shiftTitle, {
+        chat_id: chatId,
+        message_id: query.message.message_id,
+        parse_mode: 'HTML',
+        reply_markup: buildCategoryKeyboard(lang, shift)
+      });
+    }
+
     if (action === 'cats') {
       await bot.answerCallbackQuery(query.id);
       return bot.editMessageText(
@@ -3330,13 +3431,14 @@ bot.on('callback_query', async (query) => {
           chat_id: chatId,
           message_id: query.message.message_id,
           parse_mode: 'HTML',
-          reply_markup: buildCategoryKeyboard(lang)
+          reply_markup: buildCategoryKeyboard(lang, 'day')
         }
       );
     }
 
     if (action === 'c') {
       const catIdx = parseInt(parts[2], 10);
+      const shift = parts[3] === 'eve' ? 'eve' : 'day';
       const cat = SCHEDULE_CATEGORIES[catIdx];
       const catLabel = cat ? (lang === 'ru' ? cat.labelRu : cat.label) : (lang === 'ru' ? 'Группы' : 'Guruhlar');
       await bot.answerCallbackQuery(query.id);
@@ -3346,7 +3448,7 @@ bot.on('callback_query', async (query) => {
           chat_id: chatId,
           message_id: query.message.message_id,
           parse_mode: 'HTML',
-          reply_markup: buildGroupsInCategoryKeyboard(catIdx, lang)
+          reply_markup: buildGroupsInCategoryKeyboard(catIdx, lang, shift)
         }
       );
     }

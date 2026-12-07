@@ -1,443 +1,1054 @@
 {
-  "26-01 YURISPRUDENSIYA": {
-    "Monday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "LEKSIYA",
-        "room": "210"
-      }
-    ],
+  "26K-01 YURISPRUDENSIYA": {
+    "Monday": [],
     "Tuesday": [
       {
-        "time": "10:00-11:20",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "MAXMUDOV LAZIZJON",
-        "type": "LEKSIYA",
-        "room": "508"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "508"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "RAXIMOV G'IYOS",
-        "type": "SEMENAR",
-        "room": "309"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "309"
-      }
-    ],
-    "Thursday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "ISRAILOVA ZARINA",
-        "type": "SEMENAR",
-        "room": "209"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "209"
-      }
-    ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "SEMENAR",
-        "room": "209"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "SEMENAR",
-        "room": "209"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "209"
-      }
-    ]
-  },
-  "26-02 YURISPRUDENSIYA": {
-    "Monday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "LEKSIYA",
-        "room": "210"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "MAXMUDOV LAZIZJON",
-        "type": "LEKSIYA",
-        "room": "508"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "508"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "311"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "SEMENAR",
-        "room": "311"
-      }
-    ],
-    "Thursday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "RAXIMOV G'IYOS",
-        "type": "SEMENAR",
-        "room": "211"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "ISRAILOVA ZARINA",
-        "type": "SEMENAR",
-        "room": "211"
-      }
-    ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "211"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Creative hours",
-        "teacher": "",
+        "time": "18:00-19:10",
+        "subject": "YURISTLAR UCHUN INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
         "type": "",
-        "room": "Library"
+        "room": "110"
       },
       {
-        "time": "13:30-14:50",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "SEMENAR",
-        "room": "211"
-      }
-    ]
-  },
-  "26-03 YURISPRUDENSIYA": {
-    "Monday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "TURG'UNBOYEV DADAXON",
-        "type": "LEKSIYA",
-        "room": "310"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "310"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "SEMENAR",
-        "room": "209"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "MAXMUDOV LAZIZJON",
-        "type": "SEMENAR",
-        "room": "312"
+        "time": "19:20-20:30",
+        "subject": "Xalqaro xuquq normalari",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "",
+        "room": "110"
       }
     ],
     "Wednesday": [
       {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
+        "time": "18:00-19:10",
+        "subject": "JINOYAT XUQUQI",
         "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "309"
+        "type": "",
+        "room": "106"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
+        "time": "19:20-20:30",
+        "subject": "Xalqaro xuquq normalari",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "",
+        "room": "106"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-02 YURISPRUDENSIYA": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Xalqaro xuquq normalari",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "",
+        "room": "111"
       },
       {
-        "time": "13:30-14:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "TURG'UNBOYEV DADAXON",
-        "type": "SEMENAR",
+        "time": "19:20-20:30",
+        "subject": "YURISTLAR UCHUN INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "111"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "JINOYAT XUQUQI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Xalqaro xuquq normalari",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "",
+        "room": "106"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-02 YЮРИСПРУДЕНЦИЯ": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "INGLIZ TILI",
+        "teacher": "ZULAYXO ASHUROVA",
+        "type": "",
+        "room": "209"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Введение в гражданское право",
+        "teacher": "Камила Бахадировна",
+        "type": "",
         "room": "209"
       }
     ],
-    "Thursday": [
+    "Tuesday": [],
+    "Wednesday": [
       {
-        "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "LEKSIYA",
-        "room": "210"
+        "time": "18:00-19:10",
+        "subject": "Нормы международного права",
+        "teacher": "Камила Бахадировна",
+        "type": "",
+        "room": "110"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "ISRAILOVA ZARINA",
-        "type": "SEMENAR",
+        "time": "19:20-20:30",
+        "subject": "Уголовное право",
+        "teacher": "Камила Бахадировна",
+        "type": "",
+        "room": "110"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-03 Suniy intellekt": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "O'zbekistonning eng yangi tarixi",
+        "teacher": "Qaxramon Imamnazarov",
+        "type": "",
+        "room": "106"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Dasturlash",
+        "teacher": "Dadaxon Turg'unboyev",
+        "type": "",
+        "room": "505"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Dasturlash",
+        "teacher": "Dadaxon Turg'unboyev",
+        "type": "",
+        "room": "107"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Falsafa",
+        "teacher": "Rauf Rustamovich",
+        "type": "",
+        "room": "210"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-04 Axborot xavfsizligi": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "O'zbekistonning eng yangi tarixi",
+        "teacher": "Qaxramon Imamnazarov",
+        "type": "",
+        "room": "106"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Falsafa",
+        "teacher": "Rauf Rustamovich",
+        "type": "",
+        "room": "211"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "211"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Dasturlash",
+        "teacher": "Uchqun Xayrullayev",
+        "type": "",
+        "room": "111"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Dasturlash",
+        "teacher": "Uchqun Xayrullayev",
+        "type": "",
+        "room": "505"
+      }
+    ]
+  },
+  "26K-5 Axborot xavfsizligi": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "O'zbekistonning eng yangi tarixi",
+        "teacher": "Qaxramon Imamnazarov",
+        "type": "",
+        "room": "106"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Fizika",
+        "teacher": "Saparbayev Azizbek",
+        "type": "",
+        "room": "106"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Dasturlash",
+        "teacher": "Dadaxon Turg'unboyev",
+        "type": "",
+        "room": "505"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Dasturlash",
+        "teacher": "Dadaxon Turg'unboyev",
+        "type": "",
+        "room": "107"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Falsafa",
+        "teacher": "Rauf Rustamovich",
+        "type": "",
+        "room": "210"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-03 ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Философия",
+        "teacher": "Рауф Рустамович",
+        "type": "",
+        "room": "217"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Программирование",
+        "teacher": "Дадахон Тургунбоев",
+        "type": "",
+        "room": "107"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Физика",
+        "teacher": "Шодиева Зулайхо",
+        "type": "",
+        "room": "218"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Физика",
+        "teacher": "Шодиева Зулайхо",
+        "type": "",
+        "room": "218"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Исчисление",
+        "teacher": "Эшдавлатова Севара",
+        "type": "",
         "room": "209"
       },
       {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "213"
+        "time": "19:20-20:30",
+        "subject": "Программирование",
+        "teacher": "Дадахон Тургунбоев",
+        "type": "",
+        "room": "505"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-05 КИБЕРБЕЗОПАСНОСТЬ": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Философия",
+        "teacher": "Рауф Рустамович",
+        "type": "",
+        "room": "217"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Программирование",
+        "teacher": "Дадахон Тургунбоев",
+        "type": "",
+        "room": "107"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Физика",
+        "teacher": "Шодиева Зулайхо",
+        "type": "",
+        "room": "218"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Физика",
+        "teacher": "Шодиева Зулайхо",
+        "type": "",
+        "room": "218"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Исчисление",
+        "teacher": "Эшдавлатова Севара",
+        "type": "",
+        "room": "209"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Программирование",
+        "teacher": "Дадахон Тургунбоев",
+        "type": "",
+        "room": "505"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26K-08 TURIZM": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "AKADEMIK KO'NIKMALAR VA KASBIY KOMPETENTLIK",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
+        "room": "112"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyotda AKT",
+        "teacher": "MAMATQULOV G'ULOMJON",
+        "type": "",
+        "room": "112"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyotda AKT",
+        "teacher": "MAMATQULOV G'ULOMJON",
+        "type": "",
+        "room": "107"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "DINSHUNOSLIK",
+        "teacher": "Maxmudov Lazizjon",
+        "type": "",
+        "room": "216"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Amaliy matematika",
+        "teacher": "Zafar Saparbayev",
+        "type": "",
+        "room": "211"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Amaliy matematika",
+        "teacher": "Zafar Saparbayev",
+        "type": "",
+        "room": "211"
       }
     ],
     "Friday": [
       {
-        "time": "11:30-12:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
+        "time": "18:00-19:10",
+        "subject": "AKADEMIK KO'NIKMALAR VA KASBIY KOMPETENTLIK",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
         "room": "211"
       },
       {
-        "time": "13:30-14:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "210"
+        "time": "19:20-20:30",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "211"
       }
     ]
   },
-  "26-04 YURISPRUDENSIYA": {
+  "26K-09 IQTISODIYOT": {
     "Monday": [
       {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "TURG'UNBOYEV DADAXON",
-        "type": "LEKSIYA",
-        "room": "310"
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyotda AKT",
+        "teacher": "MAMATQULOV G'ULOMJON",
+        "type": "",
+        "room": "216"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "310"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "213"
+        "time": "19:20-20:30",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "216"
       }
     ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "LEKSIYA",
-        "room": "503"
-      }
-    ],
+    "Tuesday": [],
     "Wednesday": [
       {
-        "time": "10:00-11:20",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "SEMENAR",
-        "room": "311"
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyot nazariyasi",
+        "teacher": "Foziljon Rustamov",
+        "type": "",
+        "room": "213"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "503"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "Samandar Abduhakimov",
-        "type": "SEMENAR",
-        "room": "105"
+        "time": "19:20-20:30",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "213"
       }
     ],
     "Thursday": [
       {
-        "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "LEKSIYA",
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyotda ta'limotlar tarixi",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
+        "room": "213"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyotda ta'limotlar tarixi",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
         "room": "210"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyot nazariyasi",
+        "teacher": "Foziljon Rustamov",
+        "type": "",
+        "room": "213"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "410"
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyot nazariyasi",
+        "teacher": "Foziljon Rustamov",
+        "type": "",
+        "room": "112"
+      }
+    ]
+  },
+  "26K-11 IQTISODIYOT": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "215"
       },
       {
-        "time": "13:30-14:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "SEMENAR",
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyot nazariyasi",
+        "teacher": "Foziljon Rustamov",
+        "type": "",
+        "room": "215"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyotda ta'limotlar tarixi",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
+        "room": "217"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyotda ta'limotlar tarixi",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
+        "room": "217"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "215"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyotda ta'limotlar tarixi",
+        "teacher": "Muxammadqodir Ro'ziqulov",
+        "type": "",
+        "room": "210"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Iqtisodiyotda AKT",
+        "teacher": "Aripova Zulfiya",
+        "type": "",
+        "room": "107"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Iqtisodiyotda AKT",
+        "teacher": "Aripova Zulfiya",
+        "type": "",
+        "room": "107"
+      }
+    ]
+  },
+  "26K-10 ЭКОНОМИКА": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Новейшая история Узбекистана",
+        "teacher": "Ўғилхон Номановна",
+        "type": "",
+        "room": "211"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Русский язык",
+        "teacher": "ШАХЛО ДЖАББОРОВА",
+        "type": "",
+        "room": "211"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Информационно-коммуникационные технологии в экономике",
+        "teacher": "Учкун Хайруллаев",
+        "type": "",
+        "room": "105"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Информационно-коммуникационные технологии в экономике",
+        "teacher": "Учкун Хайруллаев",
+        "type": "",
+        "room": "107"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "АНГЛИЙСКИЙ ЯЗЫК",
+        "teacher": "АШУРОВА ЗУЛАЙХО",
+        "type": "",
+        "room": "216"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Философия",
+        "teacher": "Рауф Рустамович",
+        "type": "",
         "room": "215"
       }
     ],
     "Friday": [
       {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "SEMENAR",
-        "room": "213"
+        "time": "18:00-19:10",
+        "subject": "ЭКОНОМИЧЕСКАЯ ТЕОРИЯ",
+        "teacher": "НАСИРОВА ХАТИДЖЕ",
+        "type": "",
+        "room": "217"
       },
       {
-        "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "SEMENAR",
-        "room": "213"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "210"
+        "time": "19:20-20:30",
+        "subject": "ЭКОНОМИЧЕСКАЯ ТЕОРИЯ",
+        "teacher": "НАСИРОВА ХАТИДЖЕ",
+        "type": "",
+        "room": "217"
       }
     ]
+  },
+  "26K-06 Arxitektura": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "FALSAFA",
+        "teacher": "Maxmudov Lazizjon",
+        "type": "",
+        "room": "215"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Rus tili",
+        "teacher": "SHAXLO JABBOROVA",
+        "type": "",
+        "room": "213"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Arxitekturaviy qalam, rang, va haykaltaroshlik",
+        "teacher": "Sherzod Nuraliyevich",
+        "type": "",
+        "room": "212"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Arxitekturaviy qalam, rang, va haykaltaroshlik",
+        "teacher": "Sherzod Nuraliyevich",
+        "type": "",
+        "room": "212"
+      }
+    ],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Arxitekturaviy qalam, rang, va haykaltaroshlik",
+        "teacher": "Sherzod Nuraliyevich",
+        "type": "",
+        "room": "210"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "213"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "INGLIZ TILI",
+        "teacher": "Ibroximova Marxabo",
+        "type": "",
+        "room": "215"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Arxitekturaviy qalam, rang, va haykaltaroshlik",
+        "teacher": "Sherzod Nuraliyevich",
+        "type": "",
+        "room": "212"
+      }
+    ]
+  },
+  "26K-07 АРХИТЕКТУРА": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Архитектурный карандаш, цвет и скульптура",
+        "teacher": "Шерзод Нуралиевич",
+        "type": "",
+        "room": "212"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Архитектурный карандаш, цвет и скульптура",
+        "teacher": "Шерзод Нуралиевич",
+        "type": "",
+        "room": "212"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "АНГЛИЙСКИЙ ЯЗЫК",
+        "teacher": "АШУРОВА ЗУЛАЙХО",
+        "type": "",
+        "room": "111"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "УЗБЕКСКИЙ ЯЗЫК",
+        "teacher": "САТТОРОВА ГУЛЬМИРА",
+        "type": "",
+        "room": "111"
+      }
+    ],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Архитектурный карандаш, цвет и скульптура",
+        "teacher": "Шерзод Нуралиевич",
+        "type": "",
+        "room": "210"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Философия",
+        "teacher": "Рауф Рустамович",
+        "type": "",
+        "room": "215"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Архитектурный карандаш, цвет и скульптура",
+        "teacher": "Шерзод Нуралиевич",
+        "type": "",
+        "room": "212"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Архитектурный карандаш, цвет и скульптура",
+        "teacher": "Шерзод Нуралиевич",
+        "type": "",
+        "room": "213"
+      }
+    ]
+  },
+  "26K-07 ENGLISH LANGUAGE": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Practical Grammar and Phonetics",
+        "teacher": "Zilola Rustamovna",
+        "type": "",
+        "room": "104"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Oral practice",
+        "teacher": "Zilola Rustamovna",
+        "type": "",
+        "room": "218"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Oral practice",
+        "teacher": "Zilola Rustamovna",
+        "type": "",
+        "room": "104"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Literary Studies",
+        "teacher": "Zilola Rustamovna",
+        "type": "",
+        "room": "104"
+      }
+    ],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "LINGUISTICS",
+        "teacher": "Qurbonova Ezoza",
+        "type": "",
+        "room": "104"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "LINGUISTICS",
+        "teacher": "Qurbonova Ezoza",
+        "type": "",
+        "room": "104"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Practical Grammar and Phonetics",
+        "teacher": "Nargiza Karimkulova",
+        "type": "",
+        "room": "210"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Practical Grammar and Phonetics",
+        "teacher": "Nargiza Karimkulova",
+        "type": "",
+        "room": "104"
+      }
+    ]
+  },
+  "26K-04 Arab tili": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Arab tili gramatikasi",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "112"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Arab tili fonetikasi",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "112"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Arab tili fonetikasi",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "105"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Arab tili fonetikasi",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "105"
+      }
+    ],
+    "Thursday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Arab tili gapirish ko'nikmasinini rivojlantirish",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "103"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Arab tili matinlar b ilan ishlash",
+        "teacher": "Mamadaliyev Akbar",
+        "type": "",
+        "room": "103"
+      }
+    ],
+    "Friday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "G'arb tili va adabiyoti",
+        "teacher": "Saparova Muxsinaxon",
+        "type": "",
+        "room": "103"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "O'zbekistonning eng yangi tarixi",
+        "teacher": "Qaxramon Imamnazarov",
+        "type": "",
+        "room": "103"
+      }
+    ]
+  },
+  "26K-02 Boshlang'ich T": {
+    "Monday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Rus tili",
+        "teacher": "SHAXLO JABBOROVA",
+        "type": "",
+        "room": "103"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Mediasavodxonlik va axborot madaniyati",
+        "teacher": "Xodiyeva Madina",
+        "type": "",
+        "room": "103"
+      }
+    ],
+    "Tuesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "Mediasavodxonlik va axborot madaniyati",
+        "teacher": "Xodiyeva Madina",
+        "type": "",
+        "room": "103"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "O'zbekistonning eng yangi tarixi",
+        "teacher": "Qaxramon Imamnazarov",
+        "type": "",
+        "room": "103"
+      }
+    ],
+    "Wednesday": [
+      {
+        "time": "18:00-19:10",
+        "subject": "DAVLAT TILIDA ISH YURITISH",
+        "teacher": "SATTOROVA GULMIRA",
+        "type": "",
+        "room": "103"
+      },
+      {
+        "time": "19:20-20:30",
+        "subject": "Matematika va uni o'qitish metodikasi",
+        "teacher": "Zafar Saparbayev",
+        "type": "",
+        "room": "105"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26-01 YURISPRUDENSIYA": {
+    "Monday": [
+      {
+        "time": "10:00-11:20",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "315"
+      }
+    ],
+    "Tuesday": [],
+    "Wednesday": [
+      {
+        "time": "11:30-12:50",
+        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "312"
+      }
+    ],
+    "Thursday": [],
+    "Friday": []
+  },
+  "26-02 YURISPRUDENSIYA": {
+    "Monday": [
+      {
+        "time": "11:30-12:50",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "315"
+      }
+    ],
+    "Tuesday": [],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "10:00-11:20",
+        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "209"
+      }
+    ],
+    "Friday": []
+  },
+  "26-03 YURISPRUDENSIYA": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "10:00-11:20",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "317"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "11:30-12:50",
+        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "209"
+      }
+    ],
+    "Friday": []
+  },
+  "26-04 YURISPRUDENSIYA": {
+    "Monday": [],
+    "Tuesday": [
+      {
+        "time": "11:30-12:50",
+        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
+        "teacher": "BABAYAROV MARAT",
+        "type": "SEMENAR",
+        "room": "309"
+      }
+    ],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "10:00-11:20",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "SEMENAR",
+        "room": "211"
+      }
+    ],
+    "Friday": []
   },
   "26-05 YURISPRUDENSIYA": {
     "Monday": [
@@ -445,444 +1056,89 @@
         "time": "10:00-11:20",
         "subject": "DAVLAT VA HUQUQ NAZARIYASI",
         "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "312"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "412"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "SEMENAR",
-        "room": "309"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "315"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "RAXIMOV G'IYOS",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "ISRAILOVA ZARINA",
-        "type": "SEMENAR",
-        "room": "215"
-      }
-    ],
-    "Thursday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "LEKSIYA",
-        "room": "310"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "RAXIMOV G'IYOS",
-        "type": "SEMENAR",
-        "room": "215"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
         "type": "SEMENAR",
         "room": "316"
       }
     ],
-    "Friday": [
+    "Tuesday": [],
+    "Wednesday": [
       {
         "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "BABAYAROV MARAT",
         "type": "SEMENAR",
-        "room": "215"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "315"
+        "room": "312"
       }
-    ]
+    ],
+    "Thursday": [],
+    "Friday": []
   },
   "26-08 YURISPRUDENSIYA": {
     "Monday": [
       {
-        "time": "10:00-11:20",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
         "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "312"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "412"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "SEMENAR",
-        "room": "311"
-      },
-      {
-        "time": "13:30-14:50",
         "subject": "DAVLAT VA HUQUQ NAZARIYASI",
         "teacher": "AXMEDOV MUZAFFAR",
         "type": "SEMENAR",
-        "room": "317"
+        "room": "316"
       }
     ],
+    "Tuesday": [],
+    "Wednesday": [],
+    "Thursday": [
+      {
+        "time": "11:30-12:50",
+        "subject": "KONSTITUTSIYA HUQUQI",
+        "teacher": "MURODJON AXMEDOV",
+        "type": "SEMENAR",
+        "room": "215"
+      }
+    ],
+    "Friday": []
+  },
+  "26-09 YURISPRUDENSIYA": {
+    "Monday": [],
+    "Tuesday": [],
     "Wednesday": [
       {
-        "time": "10:00-11:20",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "RAXIMOV G'IYOS",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
         "time": "11:30-12:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "312"
-      },
-      {
-        "time": "13:30-14:50",
         "subject": "KONSTITUTSIYA HUQUQI",
         "teacher": "MURODJON AXMEDOV",
         "type": "SEMENAR",
         "room": "217"
       }
     ],
-    "Thursday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "LEKSIYA",
-        "room": "310"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "SEMENAR",
-        "room": "216"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "FALSAFA",
-        "teacher": "XAYDAROV XURSHID",
-        "type": "SEMENAR",
-        "room": "309"
-      }
-    ],
+    "Thursday": [],
     "Friday": [
       {
         "time": "10:00-11:20",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "216"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Creative hours",
-        "teacher": "",
-        "type": "",
-        "room": "Library"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "Turg'unboyev Dadaxon",
-        "type": "SEMENAR",
-        "room": "213"
-      }
-    ]
-  },
-  "26-09 YURISPRUDENSIYA": {
-    "Monday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "13:30-14:50",
         "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "410"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "SEMENAR",
-        "room": "211"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "106"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "Samandar Abduhakimov",
-        "type": "SEMENAR",
-        "room": "315"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "SEMENAR",
-        "room": "315"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "SEMENAR",
-        "room": "111"
-      }
-    ],
-    "Thursday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
         "teacher": "BABAYAROV MARAT",
         "type": "SEMENAR",
-        "room": "213"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "LEKSIYA",
-        "room": "106"
-      }
-    ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "SEMENAR",
-        "room": "216"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "MIRVOXID ESHONOV",
-        "type": "SEMENAR",
-        "room": "215"
+        "room": "209"
       }
     ]
   },
   "26-10 YURISPRUDENSIYA": {
-    "Monday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "AXMEDOV MUZAFFAR",
-        "type": "LEKSIYA",
-        "room": "410"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Davlat va huquq tarixi",
-        "teacher": "BABAYAROV MARAT",
-        "type": "LEKSIYA",
-        "room": "410"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "MAXMUDOV LAZIZJON",
-        "type": "SEMENAR",
-        "room": "213"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "LEKSIYA",
-        "room": "106"
-      }
-    ],
+    "Monday": [],
+    "Tuesday": [],
     "Wednesday": [
       {
         "time": "10:00-11:20",
         "subject": "KONSTITUTSIYA HUQUQI",
         "teacher": "MURODJON AXMEDOV",
         "type": "SEMENAR",
-        "room": "316"
-      },
+        "room": "217"
+      }
+    ],
+    "Thursday": [],
+    "Friday": [
       {
         "time": "11:30-12:50",
         "subject": "DAVLAT VA HUQUQ NAZARIYASI",
-        "teacher": "Samandar Abduhakimov",
-        "type": "SEMENAR",
-        "room": "316"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Davlat va huquq tarixi",
         "teacher": "BABAYAROV MARAT",
         "type": "SEMENAR",
-        "room": "317"
-      }
-    ],
-    "Thursday": [
-      {
-        "time": "11:30-12:50",
-        "subject": "KONSTITUTSIYA HUQUQI",
-        "teacher": "MURODJON AXMEDOV",
-        "type": "LEKSIYA",
-        "room": "106"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "O'ZBEKISTONNING ENG YANGI TARIXI",
-        "teacher": "NURIDDIN SHARIFIY",
-        "type": "",
-        "room": "311"
-      }
-    ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "DINSHUNOSLIK",
-        "teacher": "NABIYEV PARVIZ",
-        "type": "LEKSIYA",
-        "room": "210"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Huquqiy axborot texnologiyalari",
-        "teacher": "MAMATQULOV G'ULOMJON",
-        "type": "SEMENAR",
-        "room": "309"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "FALSAFA",
-        "teacher": "DILMUROD XUSHABAQOV",
-        "type": "SEMENAR",
-        "room": "216"
+        "room": "209"
       }
     ]
   },
@@ -890,214 +1146,47 @@
     "Monday": [
       {
         "time": "10:00-11:20",
-        "subject": "Теория государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Конституционное право",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "315"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Правовые информационные технологии (Legal Tech)",
-        "teacher": "Тургунбоев Дадахон",
-        "type": "",
-        "room": "315"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Правовые информационные технологии (Legal Tech)",
-        "teacher": "Тургунбоев Дадахон",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Новейшая история Узбекистана",
-        "teacher": "Ўғилхон Номановна",
-        "type": "",
-        "room": "106"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
         "subject": "Конституционное право",
         "teacher": "Камила Бахадировна",
         "type": "",
         "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Новейшая история Узбекистана",
-        "teacher": "Ўғилхон Номановна",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "История государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "106"
       }
     ],
+    "Tuesday": [],
+    "Wednesday": [],
     "Thursday": [
       {
-        "time": "10:00-11:20",
-        "subject": "История государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "106"
-      },
-      {
         "time": "11:30-12:50",
         "subject": "Теория государства и права",
         "teacher": "Камила Бахадировна",
         "type": "",
-        "room": "310"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Религиоведение",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "315"
+        "room": "106"
       }
     ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Религиоведение",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Creative hours",
-        "teacher": "",
-        "type": "",
-        "room": "Library"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Философия",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "310"
-      }
-    ]
+    "Friday": []
   },
   "26-07 ЮРИСПУДЕНЦИЯ": {
     "Monday": [
       {
-        "time": "10:00-11:20",
-        "subject": "Теория государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "106"
-      },
-      {
         "time": "11:30-12:50",
-        "subject": "Правовые информационные технологии (Legal Tech)",
-        "teacher": "Тургунбоев Дадахон",
-        "type": "",
-        "room": "316"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Конституционное право",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "316"
-      }
-    ],
-    "Tuesday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Правовые информационные технологии (Legal Tech)",
-        "teacher": "Тургунбоев Дадахон",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Новейшая история Узбекистана",
-        "teacher": "Ўғилхон Номановна",
-        "type": "",
-        "room": "106"
-      }
-    ],
-    "Wednesday": [
-      {
-        "time": "10:00-11:20",
         "subject": "Конституционное право",
         "teacher": "Камила Бахадировна",
         "type": "",
         "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "История государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "318"
-      },
-      {
-        "time": "13:30-14:50",
-        "subject": "Новейшая история Узбекистана",
-        "teacher": "Ўғилхон Номановна",
-        "type": "",
-        "room": "210"
       }
     ],
+    "Tuesday": [],
+    "Wednesday": [],
     "Thursday": [
       {
         "time": "10:00-11:20",
-        "subject": "История государства и права",
-        "teacher": "Камила Бахадировна",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Религиоведение",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "312"
-      },
-      {
-        "time": "13:30-14:50",
         "subject": "Теория государства и права",
         "teacher": "Камила Бахадировна",
         "type": "",
-        "room": "312"
+        "room": "106"
       }
     ],
-    "Friday": [
-      {
-        "time": "10:00-11:20",
-        "subject": "Религиоведение",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "106"
-      },
-      {
-        "time": "11:30-12:50",
-        "subject": "Философия",
-        "teacher": "Абдуллаева Гульчехра",
-        "type": "",
-        "room": "310"
-      }
-    ]
+    "Friday": []
   },
   "26-01 IQTISODIYOT": {
     "Monday": [
