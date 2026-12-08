@@ -905,26 +905,25 @@ function sendWelcome(msg) {
 🎓 <b>Международный университет социальных инноваций (IUSI)</b> — умный ИИ-помощник для студентов.
 Расписание пар (${GROUP_NAMES.length} групп), свободные аудитории, расписание преподавателей, калькулятор GPA и все учебные инструменты в одном месте.
 
-<b>Мои возможности:</b>
+🎓 <b>Учёба и Кампус:</b>
+• 📅 <b>/jadval</b> — Расписание всех групп (напоминания в 07:30 / 15:00 и за 10 мин до пары)
+• 🚪 <b>/xona [номер/этаж]</b> — Свободные аудитории (☀️ дневные / 🌙 вечерние) и кабинеты
+• 👨‍🏫 <b>/ustoz [имя]</b> — Расписание преподавателя и в какой он аудитории
+• 📊 <b>/gpa</b> — Кредитно-модульный калькулятор GPA
+
+🤖 <b>ИИ-помощник:</b>
 • 💬 Отвечаю на любые учебные и общие вопросы
 • 🖼 <b>Анализ фото:</b> отправьте фото — прочитаю и решу задачу
 • 🎙 <b>Голосовые:</b> отправьте голосовое — прослушаю и отвечу
-• 📄 <b>Файлы:</b> анализирую PDF, TXT, код (с кнопками конспекта, карточек и теста)
-• 📅 <b>/jadval</b> — Расписание всех групп (напоминания в 07:30 и за 10 мин до пары!)
-• 🚪 <b>/xona [номер/этаж]</b> — Свободные ауд., деканат, библиотека и все кабинеты
-• 👨‍🏫 <b>/ustoz [имя]</b> — Расписание преподавателя и в какой он аудитории
-• 📊 <b>/gpa</b> — Кредитно-модульный калькулятор GPA
-• 🍅 <b>/fokus [минуты]</b> — Таймер Помодоро (25/5) для учёбы
-• 🃏 <b>/karta [тема]</b> — Карточки со скрытым ответом для экзамена
+• 📄 <b>Файлы:</b> анализирую PDF, TXT, код (конспект, карточки, тест)
 • 🔊 <b>Озвучка и Экспорт:</b> прослушивание ответов, экспорт в <b>Word (.doc)</b> или <b>.txt</b>
-• 📝 <b>/test [тема]</b> — Интерактивная викторина (Quiz)
-• ⏰ <b>/eslat [время] [текст]</b> — Умные напоминания (напр.: <code>/eslat 15m Пара</code>)
-• 📖 <b>/wiki [тема]</b> — Быстрый поиск в Википедии
-• 📱 <b>/qr [текст]</b> — Генерация QR-кода
 • 🎭 <b>/mode</b> — Роли: Учитель, Программист, Переводчик
-• 👤 <b>/profile</b> — Личный профиль
-• ⚙️ <b>/settings</b> — Настройки (язык, уведомления, профиль)
-• 🌐 <b>/lang</b> — Сменить язык (Lotin / Кирилл / Русский)
+
+⚙️ <b>Инструменты и Настройки:</b>
+• 🍅 <b>/fokus [мин]</b> — Таймер Помодоро (25/5) • 🃏 <b>/karta [тема]</b> — Карточки
+• 📝 <b>/test [тема]</b> — Викторина • ⏰ <b>/eslat [время] [текст]</b> — Напоминания
+• 📖 <b>/wiki [тема]</b> — Википедия • 📱 <b>/qr [текст]</b> — QR-код
+• 👤 <b>/profile</b> — Профиль • ⚙️ <b>/settings</b> — Настройки • 🌐 <b>/lang</b> — Язык
 • 👥 <b>В группах:</b> упомяните ${groupTag} или сделайте Reply на моё сообщение
 
 <b>Текущий режим:</b> ${currentMode}`
@@ -933,26 +932,25 @@ function sendWelcome(msg) {
 🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti (IUSI)</b> — talabalar uchun aqlli AI yordamchi bot.
 Dars jadvali (${GROUP_NAMES.length} ta guruh), bo'sh xonalar, ustozlar jadvali, GPA kalkulyatori va o'qishda yordam beradigan barcha vositalar bir joyda.
 
-<b>Imkoniyatlarim:</b>
+🎓 <b>O'quv va Kampus:</b>
+• 📅 <b>/jadval</b> — Barcha guruhlar dars jadvali (07:30 / 15:00 va 10 daq oldin eslatma)
+• 🚪 <b>/xona [raqam/qavat]</b> — Bo'sh xonalar (☀️ kunduzgi / 🌙 kechki) va kabinetlar
+• 👨‍🏫 <b>/ustoz [ism]</b> — O'qituvchining dars jadvali va qaysi xonada ekanini topish
+• 📊 <b>/gpa</b> — Kredit-modul GPA kalkulyatori
+
+🤖 <b>AI Yordamchi:</b>
 • 💬 Istalgan savolga javob beraman
 • 🖼 <b>Rasm tahlili:</b> rasm yuboring — o'qib, masalani yechib beraman
 • 🎙 <b>Ovozli xabar:</b> ovozli xabar yuboring — eshitib javob qaytaraman
-• 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman (konspekt, flashcard, test tugmalari bilan)
-• 📅 <b>/jadval</b> — Barcha yo'nalishlar dars jadvali (07:30 va darsdan 10 daq oldin eslatma!)
-• 🚪 <b>/xona [raqam/qavat]</b> — Bo'sh xonalar, dekanat, kutubxona va barcha xonalar
-• 👨‍🏫 <b>/ustoz [ism]</b> — O'qituvchining dars jadvali va qaysi xonada ekanini topish
-• 📊 <b>/gpa</b> — Kredit-modul GPA kalkulyatori
-• 🍅 <b>/fokus [daqiqa]</b> — 25/5 Pomodoro dars taymeri
-• 🃏 <b>/karta [mavzu]</b> — Imtihon uchun yashirin javobli Flashcard
-• 🔊 <b>Ovozli javob & Eksport:</b> javoblarni ovozda eshitish, <b>Word (.doc)</b> yoki <b>.txt</b> yuklash
-• 📝 <b>/test [mavzu]</b> — Interaktiv Telegram viktorina (Quiz)
-• ⏰ <b>/eslat [vaqt] [matn]</b> — Aqlli eslatmalar (masalan: <code>/eslat 15m Dars</code>)
-• 📖 <b>/wiki [mavzu]</b> — Wikipedia’dan tezkor ma’lumot
-• 📱 <b>/qr [matn]</b> — QR-kod yasash
+• 📄 <b>Fayllar:</b> PDF, TXT, kod fayllarni tahlil qilaman (konspekt, flashcard, test)
+• 🔊 <b>Ovozli javob & Eksport:</b> javoblarni eshitish, <b>Word (.doc)</b> yoki <b>.txt</b> yuklash
 • 🎭 <b>/mode</b> — O'qituvchi, Dasturchi, Tarjimon rollari
-• 👤 <b>/profile</b> — Shaxsiy profil
-• ⚙️ <b>/settings</b> — Sozlamalar (til, bildirishnomalar, profil)
-• 🌐 <b>/lang</b> — Tilni o'zgartirish (Lotin / Кирилл / Русский)
+
+⚙️ <b>Vositalar va Sozlamalar:</b>
+• 🍅 <b>/fokus [daq]</b> — Pomodoro taymer • 🃏 <b>/karta [mavzu]</b> — Flashcard
+• 📝 <b>/test [mavzu]</b> — Viktorina • ⏰ <b>/eslat [vaqt] [matn]</b> — Eslatmalar
+• 📖 <b>/wiki [mavzu]</b> — Wikipedia • 📱 <b>/qr [matn]</b> — QR-kod yasash
+• 👤 <b>/profile</b> — Profil • ⚙️ <b>/settings</b> — Sozlamalar • 🌐 <b>/lang</b> — Til
 • 👥 <b>Guruhlarda:</b> ${groupTag} deb belgilang yoki xabarimga Reply qiling
 
 <b>Hozirgi rejim:</b> ${currentMode}`;
@@ -1760,7 +1758,13 @@ function checkRateLimit(userId, chatId) {
 }
 
 // ==================== BO'SH XONALAR MODULI (/xona) ====================
-const TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
+const DAY_TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
+const EVE_TIME_SLOTS = ['18:00-19:10', '19:20-20:30', '20:40-21:50'];
+const TIME_SLOTS = [...DAY_TIME_SLOTS, ...EVE_TIME_SLOTS];
+
+function getSlotsForShift(shift = 'day') {
+  return shift === 'eve' ? EVE_TIME_SLOTS : DAY_TIME_SLOTS;
+}
 function getRoomFloor(roomNum) {
   const key = String(roomNum || '').trim();
   if (ROOMS_DB[key] && Number.isInteger(ROOMS_DB[key].floor)) return ROOMS_DB[key].floor;
@@ -1839,13 +1843,17 @@ function getFreeUntilLabel(room, dayName, currentSlot, lang = 'uz') {
   return lang === 'ru' ? ' (свободна до конца дня)' : ' (kun oxirigacha bo‘sh)';
 }
 
-function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz') {
-  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
-  const slot = TIME_SLOTS[safeSlotIdx];
+function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz', shift = 'day') {
+  const slots = getSlotsForShift(shift);
+  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < slots.length) ? slotIdx : 0;
+  const slot = slots[safeSlotIdx];
   const paraIndex = safeSlotIdx + 1;
   const { weekday: todayWeekday, hhmm } = getTashkentTimeInfo();
   const dayLabel = (DAY_LABELS[lang] || DAY_LABELS.uz)[dayName] || dayName;
   const floorDescMap = FLOOR_INFO[lang] || FLOOR_INFO.uz;
+  const shiftTag = shift === 'eve'
+    ? (lang === 'ru' ? '🌙 <i>Вечернее</i>' : '🌙 <i>Kechki</i>')
+    : (lang === 'ru' ? '☀️ <i>Дневное</i>' : '☀️ <i>Kunduzgi</i>');
 
   if (!WEEKDAYS.includes(dayName)) {
     return lang === 'ru'
@@ -1874,8 +1882,8 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
     });
 
     let text = lang === 'ru'
-      ? `🔴 <b>Занятые аудитории — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
-      : `🔴 <b>Band xonalar — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
+      ? `🔴 <b>Занятые аудитории — ${floorTitle}</b>\n${shiftTag} | 📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
+      : `🔴 <b>Band xonalar — ${floorTitle}</b>\n${shiftTag} | 📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
     if (busyRooms.length === 0) {
       text += lang === 'ru'
         ? `✅ В это время на <b>${floorTitle}</b> занятых аудиторий нет.\n`
@@ -1899,8 +1907,8 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
   });
 
   let text = lang === 'ru'
-    ? `🟢 <b>Свободные аудитории — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
-    : `🟢 <b>Bo'sh xonalar — ${floorTitle}</b>\n📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
+    ? `🟢 <b>Свободные аудитории — ${floorTitle}</b>\n${shiftTag} | 📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-я пара (${slot})</b>${nowBadge}\n\n`
+    : `🟢 <b>Bo'sh xonalar — ${floorTitle}</b>\n${shiftTag} | 📆 <b>${dayLabel}</b> | ⏰ <b>${paraIndex}-para (${slot})</b>${nowBadge}\n\n`;
 
   if (freeRooms.length === 0) {
     text += lang === 'ru'
@@ -1929,30 +1937,36 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
   return text;
 }
 
-function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz') {
+function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'free', lang = 'uz', shift = 'day') {
+  const slots = getSlotsForShift(shift);
   const flVal = floorFilter || 0;
-  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < TIME_SLOTS.length) ? slotIdx : 0;
+  const safeSlotIdx = (Number.isInteger(slotIdx) && slotIdx >= 0 && slotIdx < slots.length) ? slotIdx : 0;
   const dayShortMap = DAY_SHORT[lang] || DAY_SHORT.uz;
 
   const dayBtns = WEEKDAYS.map((d) => ({
     text: (d === dayName ? '• ' : '') + dayShortMap[d],
-    callback_data: `rm:${d}:${safeSlotIdx}:${flVal}:${viewMode}`
+    callback_data: `rm:${d}:${safeSlotIdx}:${flVal}:${viewMode}:${shift}`
   }));
 
-  const slotBtns = TIME_SLOTS.map((s, idx) => ({
+  const slotBtns = slots.map((s, idx) => ({
     text: (idx === safeSlotIdx ? '• ' : '') + `${idx + 1}) ${s.split('-')[0]}`,
-    callback_data: `rm:${dayName}:${idx}:${flVal}:${viewMode}`
+    callback_data: `rm:${dayName}:${idx}:${flVal}:${viewMode}:${shift}`
   }));
 
   const floorBtns = [-1, 1, 2, 3, 4, 5].map((fl) => ({
     text: (floorFilter === fl ? '• ' : '') + (lang === 'ru' ? `${fl}-эт` : `${fl}-qv`),
-    callback_data: `rm:${dayName}:${safeSlotIdx}:${fl}:${viewMode}`
+    callback_data: `rm:${dayName}:${safeSlotIdx}:${fl}:${viewMode}:${shift}`
   }));
 
   const nextMode = viewMode === 'free' ? 'busy' : 'free';
   const modeBtnText = lang === 'ru'
-    ? (viewMode === 'free' ? '🔴 Занятые аудитории' : '🟢 Свободные аудитории')
-    : (viewMode === 'free' ? '🔴 Band xonalarni ko‘rish' : '🟢 Bo‘sh xonalarni ko‘rish');
+    ? (viewMode === 'free' ? '🔴 Занятые' : '🟢 Свободные')
+    : (viewMode === 'free' ? '🔴 Bandlar' : '🟢 Bo‘shlar');
+
+  const nextShift = shift === 'eve' ? 'day' : 'eve';
+  const shiftBtnText = shift === 'eve'
+    ? (lang === 'ru' ? '☀️ Дневные пары' : '☀️ Kunduzgi paralar')
+    : (lang === 'ru' ? '🌙 Вечерние пары' : '🌙 Kechki paralar');
 
   return {
     inline_keyboard: [
@@ -1960,8 +1974,9 @@ function buildRoomKeyboard(dayName, slotIdx, floorFilter = null, viewMode = 'fre
       slotBtns,
       floorBtns,
       [
-        { text: (flVal === 0 ? '• ' : '') + (lang === 'ru' ? '🌐 Все этажи' : '🌐 Barcha qavatlar'), callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}` },
-        { text: modeBtnText, callback_data: `rm:${dayName}:${safeSlotIdx}:${flVal}:${nextMode}` }
+        { text: (flVal === 0 ? '• ' : '') + (lang === 'ru' ? '🌐 Все этажи' : '🌐 Barcha qavatlar'), callback_data: `rm:${dayName}:${safeSlotIdx}:0:${viewMode}:${shift}` },
+        { text: modeBtnText, callback_data: `rm:${dayName}:${safeSlotIdx}:${flVal}:${nextMode}:${shift}` },
+        { text: shiftBtnText, callback_data: `rm:${dayName}:0:${flVal}:${viewMode}:${nextShift}` }
       ],
       [
         { text: lang === 'ru' ? '🎯 Спец. и практические ауд.' : '🎯 Maxsus va amaliyot xonalari', callback_data: 'rmblk:special' },
@@ -2090,16 +2105,18 @@ function handleRoomCommand(msg, argText = '') {
   const arg = (argText || '').trim();
   const { weekday, hhmm } = getTashkentTimeInfo();
   const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
+  const shift = hhmm >= '17:00' ? 'eve' : 'day';
+  const slots = getSlotsForShift(shift);
   const { slot } = getActiveOrNextSlot(hhmm);
-  const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
+  const slotIdx = Math.max(0, slots.indexOf(slot));
 
   if (arg) {
     const floorMatch = arg.match(/^(-1|[1-5])(?:-?\s*(?:qavat|эт|этаж))?$/i);
     if (floorMatch) {
       const fl = parseInt(floorMatch[1], 10);
-      return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free', lang), {
+      return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, fl, 'free', lang, shift), {
         parse_mode: 'HTML',
-        reply_markup: buildRoomKeyboard(activeDay, slotIdx, fl, 'free', lang)
+        reply_markup: buildRoomKeyboard(activeDay, slotIdx, fl, 'free', lang, shift)
       });
     }
 
@@ -2108,15 +2125,15 @@ function handleRoomCommand(msg, argText = '') {
       return bot.sendMessage(chatId, formatSingleRoomInfo(normalizedRoom, activeDay, lang), {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[{ text: lang === 'ru' ? '🚪 Все свободные аудитории' : '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slotIdx}:0:free` }]]
+          inline_keyboard: [[{ text: lang === 'ru' ? '🚪 Все свободные аудитории' : '🚪 Barcha bo‘sh xonalar', callback_data: `rm:${activeDay}:${slotIdx}:0:free:${shift}` }]]
         }
       });
     }
   }
 
-  return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, null, 'free', lang), {
+  return bot.sendMessage(chatId, formatRoomsText(activeDay, slotIdx, null, 'free', lang, shift), {
     parse_mode: 'HTML',
-    reply_markup: buildRoomKeyboard(activeDay, slotIdx, null, 'free', lang)
+    reply_markup: buildRoomKeyboard(activeDay, slotIdx, null, 'free', lang, shift)
   });
 }
 
@@ -3575,17 +3592,17 @@ bot.on('callback_query', async (query) => {
     return;
   }
 
-  // 0.1. Bo'sh / band xonalar tugmalari (rm:day:slotIdx:floor:viewMode)
+  // 0.1. Bo'sh / band xonalar tugmalari (rm:day:slotIdx:floor:viewMode:shift)
   if (data.startsWith('rm:')) {
-    const [, dayName, slotIdxStr, floorStr, viewMode = 'free'] = data.split(':');
+    const [, dayName, slotIdxStr, floorStr, viewMode = 'free', shift = 'day'] = data.split(':');
     const slotIdx = parseInt(slotIdxStr, 10) || 0;
     const floorFilter = parseInt(floorStr, 10) || null;
     await bot.answerCallbackQuery(query.id);
-    return bot.editMessageText(formatRoomsText(dayName, slotIdx, floorFilter, viewMode, lang), {
+    return bot.editMessageText(formatRoomsText(dayName, slotIdx, floorFilter, viewMode, lang, shift), {
       chat_id: chatId,
       message_id: query.message.message_id,
       parse_mode: 'HTML',
-      reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode, lang)
+      reply_markup: buildRoomKeyboard(dayName, slotIdx, floorFilter, viewMode, lang, shift)
     }).catch(() => {});
   }
 
