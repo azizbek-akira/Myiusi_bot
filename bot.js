@@ -3173,6 +3173,10 @@ bot.onText(/^\/profile(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
   handleProfileCommand(msg, match[1]);
 });
 
+// Eski tugma bosilganda (query is too old) bot qulab tushmasligi uchun xavfsiz wrapper
+const _origAnswerCallbackQuery = bot.answerCallbackQuery.bind(bot);
+bot.answerCallbackQuery = (...args) => _origAnswerCallbackQuery(...args).catch(() => {});
+
 // Inline tugmalar (Rejim + Tezkor amallar + Ovoz + Fayl eksport)
 bot.on('callback_query', async (query) => {
   const data = query.data || '';
