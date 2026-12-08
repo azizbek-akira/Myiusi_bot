@@ -507,10 +507,11 @@ bot.setMyCommands([
       body: JSON.stringify(body)
     }).catch(() => {});
 
-  await postTg('setMyDescription', { description: uzDesc });
-  await postTg('setMyDescription', { description: ruDesc, language_code: 'ru' });
-  await postTg('setMyShortDescription', { short_description: uzShort });
-  await postTg('setMyShortDescription', { short_description: ruShort, language_code: 'ru' });
+  // BotFather orqali qo'lda o'rnatilgan tavsiflar qayta yozilmasligi uchun o'chirilgan:
+  // await postTg('setMyDescription', { description: uzDesc });
+  // await postTg('setMyDescription', { description: ruDesc, language_code: 'ru' });
+  // await postTg('setMyShortDescription', { short_description: uzShort });
+  // await postTg('setMyShortDescription', { short_description: ruShort, language_code: 'ru' });
 })();
 
 // LaTeX ni Unicode ga tozalash
