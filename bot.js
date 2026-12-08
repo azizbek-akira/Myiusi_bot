@@ -876,7 +876,7 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
     ],
     [
       { text: lang === 'ru' ? '✏️ Редактировать профиль' : '✏️ Profilni tahrirlash', callback_data: 'cfg:profile_edit' },
-      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'cfg:group' }
+      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'sch:cats' }
     ]
   ];
 
@@ -3208,17 +3208,6 @@ bot.on('callback_query', async (query) => {
     await bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
 
     if (isWelcome) {
-      const existingPref = userSchedulePrefs.get(String(chatId));
-      if (!existingPref || existingPref.groupIdx === undefined) {
-        pendingOnboardingWelcome.add(String(chatId));
-        const askText = saved === 'ru'
-          ? `🎓 <b>Выберите вашу учебную группу:</b>\n\nℹ️ Этот выбор сохранится как ваша основная группа — расписание и напоминания будут приходить по ней. Позже вы сможете изменить её в ⚙️ Настройках.`
-          : `🎓 <b>O‘zingiz o‘qiydigan guruhni tanlang:</b>\n\nℹ️ Ushbu tanlov sizning asosiy guruhingiz sifatida saqlanadi va kunlik dars jadvali hamda eslatmalar shu guruh bo‘yicha yuboriladi. Keyinchalik buni ⚙️ Sozlamalar orqali o‘zgartirishingiz mumkin.`;
-        return bot.sendMessage(chatId, askText, {
-          parse_mode: 'HTML',
-          reply_markup: buildShiftKeyboard(saved)
-        });
-      }
       const fakeMsg = { chat: query.message.chat, from: query.from };
       return sendWelcome(fakeMsg);
     }
@@ -3229,9 +3218,6 @@ bot.on('callback_query', async (query) => {
     return bot.sendMessage(chatId, tr(saved, 'lang_saved'), opts);
   }
 
-const pendingGroupChange = new Set();
-const pendingOnboardingWelcome = new Set();
-
   // -0.5. Sozlamalar menyusi (cfg:...)
   if (data.startsWith('cfg:')) {
     const parts = data.split(':');
@@ -3240,15 +3226,6 @@ const pendingOnboardingWelcome = new Set();
     if (action === 'lang') {
       await bot.answerCallbackQuery(query.id);
       return sendLanguagePicker(chatId, false, query.message.message_id);
-    }
-
-    if (action === 'group') {
-      pendingGroupChange.add(String(chatId));
-      await bot.answerCallbackQuery(query.id);
-      return bot.editMessageText(
-        lang === 'ru' ? '🎓 <b>Выберите вашу новую основную группу:</b>' : '🎓 <b>Yangi asosiy guruhingizni tanlang:</b>',
-        { chat_id: chatId, message_id: query.message.message_id, parse_mode: 'HTML', reply_markup: buildShiftKeyboard(lang) }
-      );
     }
 
     if (action === 'notif') {
@@ -3524,26 +3501,17 @@ const pendingOnboardingWelcome = new Set();
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      const shouldSaveGroup = existing.groupIdx === undefined || pendingGroupChange.has(String(chatId));
-      if (shouldSaveGroup) {
-        pendingGroupChange.delete(String(chatId));
-        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
-        saveSchedulePrefs();
-      }
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
+      saveSchedulePrefs();
 
       await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Выбрано' : 'Tanlandi'}: ${groupName}` });
       const { weekday } = getTashkentTimeInfo();
-      await bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
+      return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
         reply_markup: buildScheduleKeyboard(chatId, groupIdx, weekday)
       });
-      if (pendingOnboardingWelcome.has(String(chatId))) {
-        pendingOnboardingWelcome.delete(String(chatId));
-        return sendWelcome({ chat: query.message.chat, from: query.from });
-      }
-      return;
     }
 
     if (action === 'd') {
