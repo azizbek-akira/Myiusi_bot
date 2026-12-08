@@ -51,13 +51,14 @@
     cachedTargets = list;
   }
 
-  let scrollTimer = null;
+  let scrollTicking = false;
   function markDirty() {
-    if (scrollTimer) return;
-    scrollTimer = setTimeout(() => {
-      scrollTimer = null;
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      scrollTicking = false;
       targetsDirty = true;
-    }, 120);
+    });
   }
 
   window.addEventListener('resize', () => {
@@ -66,7 +67,7 @@
     targetsDirty = true;
   }, { passive: true });
 
-  window.addEventListener('scroll', markDirty, { passive: true });
+  window.addEventListener('scroll', markDirty, { passive: true, capture: true });
 
   function shedAllSnow() {
     for (let i = 0; i < cachedTargets.length; i++) {
