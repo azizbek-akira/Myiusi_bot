@@ -178,6 +178,15 @@ const server = http.createServer((req, res) => {
       return res.end('rooms_app.html topilmadi');
     }
   }
+  if (reqPath === '/snow.js') {
+    try {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'snow.js'), 'utf8'));
+    } catch {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      return res.end('');
+    }
+  }
   if (reqPath === '/api/rooms') {
     const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const { weekday, hhmm } = getTashkentTimeInfo();
