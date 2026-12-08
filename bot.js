@@ -1324,7 +1324,7 @@ const SCHEDULE_CATEGORIES = [
 ];
 
 function isEveningGroup(groupName) {
-  if (/kechki|вечер/i.test(String(groupName || ''))) return true;
+  if (/kechki|вечер|26k-/i.test(String(groupName || ''))) return true;
   const days = SCHEDULES[groupName] || {};
   for (const lessons of Object.values(days)) {
     for (const l of lessons) {
@@ -1333,6 +1333,14 @@ function isEveningGroup(groupName) {
     }
   }
   return false;
+}
+
+function formatGroupDisplayName(groupName) {
+  return String(groupName || '')
+    .replace(/^26K-(\d)\b/i, '26-0$1')
+    .replace(/^26K-/i, '26-')
+    .replace(/\bYЮРИСПРУДЕНЦИЯ\b/g, 'ЮРИСПРУДЕНЦИЯ')
+    .trim();
 }
 
 function buildShiftKeyboard(lang = 'uz') {
@@ -1413,8 +1421,8 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang
     : (lang === 'ru' ? `📅 <b>Расписание занятий</b>` : `📅 <b>Dars jadvali</b>`);
 
   let text = lang === 'ru'
-    ? `${headerPrefix}\n${shiftBadge}\n🎓 Группа: <b>${escapeHtml(groupName)}</b>\n📆 День: <b>${dayLabel}</b>\n\n`
-    : `${headerPrefix}\n${shiftBadge}\n🎓 Guruh: <b>${escapeHtml(groupName)}</b>\n📆 Kun: <b>${dayLabel}</b>\n\n`;
+    ? `${headerPrefix}\n${shiftBadge}\n🎓 Группа: <b>${escapeHtml(formatGroupDisplayName(groupName))}</b>\n📆 День: <b>${dayLabel}</b>\n\n`
+    : `${headerPrefix}\n${shiftBadge}\n🎓 Guruh: <b>${escapeHtml(formatGroupDisplayName(groupName))}</b>\n📆 Kun: <b>${dayLabel}</b>\n\n`;
 
   if (lessons.length === 0) {
     text += lang === 'ru'
@@ -1538,12 +1546,12 @@ function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz', shift = 'day') {
   const rows = [];
   for (let i = 0; i < matched.length; i += 2) {
     const row = [{
-      text: matched[i].name,
+      text: formatGroupDisplayName(matched[i].name),
       callback_data: `sch:g:${matched[i].idx}`
     }];
     if (matched[i + 1]) {
       row.push({
-        text: matched[i + 1].name,
+        text: formatGroupDisplayName(matched[i + 1].name),
         callback_data: `sch:g:${matched[i + 1].idx}`
       });
     }
