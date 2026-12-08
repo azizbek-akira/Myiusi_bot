@@ -4,6 +4,8 @@
   if (window.__iusiSnowLoaded) return;
   window.__iusiSnowLoaded = true;
 
+  let snowEnabled = localStorage.getItem('iusi_snow_off') !== '1';
+
   // 1. Tugma va kartalar tepasida yumshoq, chetlari tekis qor uyumi
   const snowWaveSvg = encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 12" preserveAspectRatio="none">' +
@@ -15,7 +17,9 @@
     .search-wrap, .card, .shift-btn.active {
       position: relative;
     }
-    .search-wrap::before, .card::before, .shift-btn.active::before {
+    body:not(.snow-off) .search-wrap::before,
+    body:not(.snow-off) .card::before,
+    body:not(.snow-off) .shift-btn.active::before {
       content: "";
       position: absolute;
       top: -5px; left: 14px; right: 14px; height: 8px;
@@ -29,8 +33,26 @@
       opacity: 0 !important;
       transform: translateY(6px);
     }
+    #iusi-snow-toggle {
+      position: fixed; right: 12px; bottom: 14px; z-index: 10000;
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.75);
+      background: rgba(255,255,255,0.72);
+      color: #3b82f6; font-size: 16px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; box-shadow: 0 4px 12px rgba(31,38,135,0.12);
+    }
+    body.snow-off #iusi-snow-toggle { opacity: 0.55; filter: grayscale(1); }
   `;
   document.head.appendChild(style);
+  if (!snowEnabled) document.body.classList.add('snow-off');
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.id = 'iusi-snow-toggle';
+  toggleBtn.type = 'button';
+  toggleBtn.title = 'Qor effektini yoqish/o‘chirish';
+  toggleBtn.textContent = '❄️';
+  document.body.appendChild(toggleBtn);
 
   // 2. Haqiqiy kristall qor parchalari (hammasi kristall, 60fps)
   const canvas = document.createElement('canvas');
@@ -108,7 +130,20 @@
     }
   }, true);
 
+  toggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    snowEnabled = !snowEnabled;
+    localStorage.setItem('iusi_snow_off', snowEnabled ? '0' : '1');
+    document.body.classList.toggle('snow-off', !snowEnabled);
+    if (!snowEnabled) {
+      ctx.clearRect(0, 0, W, H);
+    } else {
+      requestAnimationFrame(tick);
+    }
+  });
+
   function tick() {
+    if (!snowEnabled) return;
     ctx.clearRect(0, 0, W, H);
 
     for (let i = 0; i < flakes.length; i++) {
@@ -144,5 +179,5 @@
     requestAnimationFrame(tick);
   }
 
-  requestAnimationFrame(tick);
+  if (snowEnabled) requestAnimationFrame(tick);
 })();

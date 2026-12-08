@@ -876,7 +876,7 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
     ],
     [
       { text: lang === 'ru' ? '✏️ Редактировать профиль' : '✏️ Profilni tahrirlash', callback_data: 'cfg:profile_edit' },
-      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'sch:cats' }
+      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'cfg:group' }
     ]
   ];
 
@@ -3205,7 +3205,18 @@ bot.on('callback_query', async (query) => {
 
     if (isWelcome) {
       const fakeMsg = { chat: query.message.chat, from: query.from };
-      return sendWelcome(fakeMsg);
+      await sendWelcome(fakeMsg);
+      const existingPref = userSchedulePrefs.get(String(chatId));
+      if (!existingPref || existingPref.groupIdx === undefined) {
+        const askText = saved === 'ru'
+          ? `🎓 <b>Выберите вашу учебную группу:</b>\n\nℹ️ Этот выбор сохранится как ваша основная группа — расписание и напоминания будут приходить по ней. Позже вы сможете изменить её в ⚙️ Настройках.`
+          : `🎓 <b>O‘zingiz o‘qiydigan guruhni tanlang:</b>\n\nℹ️ Ushbu tanlov sizning asosiy guruhingiz sifatida saqlanadi va kunlik dars jadvali hamda eslatmalar shu guruh bo‘yicha yuboriladi. Keyinchalik buni ⚙️ Sozlamalar orqali o‘zgartirishingiz mumkin.`;
+        return bot.sendMessage(chatId, askText, {
+          parse_mode: 'HTML',
+          reply_markup: buildShiftKeyboard(saved)
+        });
+      }
+      return;
     }
 
     const opts = !isGroupChat(query.message)
@@ -3213,6 +3224,8 @@ bot.on('callback_query', async (query) => {
       : { parse_mode: 'HTML' };
     return bot.sendMessage(chatId, tr(saved, 'lang_saved'), opts);
   }
+
+const pendingGroupChange = new Set();
 
   // -0.5. Sozlamalar menyusi (cfg:...)
   if (data.startsWith('cfg:')) {
@@ -3222,6 +3235,15 @@ bot.on('callback_query', async (query) => {
     if (action === 'lang') {
       await bot.answerCallbackQuery(query.id);
       return sendLanguagePicker(chatId, false, query.message.message_id);
+    }
+
+    if (action === 'group') {
+      pendingGroupChange.add(String(chatId));
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        lang === 'ru' ? '🎓 <b>Выберите вашу новую основную группу:</b>' : '🎓 <b>Yangi asosiy guruhingizni tanlang:</b>',
+        { chat_id: chatId, message_id: query.message.message_id, parse_mode: 'HTML', reply_markup: buildShiftKeyboard(lang) }
+      );
     }
 
     if (action === 'notif') {
@@ -3497,8 +3519,12 @@ bot.on('callback_query', async (query) => {
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
-      saveSchedulePrefs();
+      const shouldSaveGroup = existing.groupIdx === undefined || pendingGroupChange.has(String(chatId));
+      if (shouldSaveGroup) {
+        pendingGroupChange.delete(String(chatId));
+        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
+        saveSchedulePrefs();
+      }
 
       await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Выбрано' : 'Tanlandi'}: ${groupName}` });
       const { weekday } = getTashkentTimeInfo();
@@ -3867,6 +3893,49 @@ bot.on('message', async (msg) => {
       if (!checkAuthOrReject(msg)) return;
       trackStat(msg, '/jadval');
       return handleScheduleCommand(msg, '');
+    }
+    if (msg.text === '⚡ Hozirgi dars' || msg.text === '⚡ Ҳозирги дарс' || msg.text === '⚡ Текущая пара') {
+      pendingProfileEdit.delete(chatId);
+      if (!checkAuthOrReject(msg)) return;
+      trackStat(msg, '/hozir');
+      const groupName = getUserGroup(chatId);
+      const lang = getLang(chatId);
+      if (!groupName || !SCHEDULES[groupName]) {
+        return handleScheduleCommand(msg, '');
+      }
+      const { weekday, hhmm } = getTashkentTimeInfo();
+      const dayLessons = (SCHEDULES[groupName][weekday] || []).slice().sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      if (!WEEKDAYS.includes(weekday) || dayLessons.length === 0) {
+        const emptyTxt = lang === 'ru'
+          ? `🎓 <b>${escapeHtml(groupName)}</b>\n\n🎉 Сегодня занятий нет!`
+          : `🎓 <b>${escapeHtml(groupName)}</b>\n\n🎉 Bugun darslar yo‘q!`;
+        return bot.sendMessage(chatId, emptyTxt, { parse_mode: 'HTML' });
+      }
+      let current = null;
+      let next = null;
+      for (const l of dayLessons) {
+        const parts = (l.time || '').split('-');
+        if (parts.length === 2) {
+          if (hhmm >= parts[0] && hhmm <= parts[1]) current = l;
+          else if (!next && hhmm < parts[0]) next = l;
+        }
+      }
+      let out = `🎓 <b>${escapeHtml(groupName)}</b> • 🗓 <b>${DAY_LABELS[lang]?.[weekday] || weekday}</b> (🕒 ${hhmm})\n\n`;
+      if (current) {
+        out += lang === 'ru'
+          ? `🟢 <b>Сейчас идёт:</b>\n⏰ ${current.time} — <b>${escapeHtml(current.subject)}</b>\n🚪 Аудитория: <b>${escapeHtml(current.room || '-')}</b>\n\n`
+          : `🟢 <b>Hozirgi dars:</b>\n⏰ ${current.time} — <b>${escapeHtml(current.subject)}</b>\n🚪 Xona: <b>${escapeHtml(current.room || '-')}</b>\n\n`;
+      } else {
+        out += lang === 'ru' ? `⏸ <b>Сейчас пары нет.</b>\n\n` : `⏸ <b>Hozir dars yo‘q.</b>\n\n`;
+      }
+      if (next) {
+        out += lang === 'ru'
+          ? `⏭ <b>Следующая пара:</b>\n⏰ ${next.time} — <b>${escapeHtml(next.subject)}</b>\n🚪 Аудитория: <b>${escapeHtml(next.room || '-')}</b>`
+          : `⏭ <b>Keyingi dars:</b>\n⏰ ${next.time} — <b>${escapeHtml(next.subject)}</b>\n🚪 Xona: <b>${escapeHtml(next.room || '-')}</b>`;
+      } else if (!current) {
+        out += lang === 'ru' ? `✅ На сегодня все пары закончились.` : `✅ Bugungi barcha darslar tugagan.`;
+      }
+      return bot.sendMessage(chatId, out.trim(), { parse_mode: 'HTML' });
     }
     if (msg.text === '🚪 Xonalar' || msg.text === '🚪 Хоналар' || msg.text === '🚪 Кабинеты' || msg.text === "🚪 Bo'sh xona" || msg.text === '🚪 Бўш хона' || msg.text === '🚪 Свободные ауд.') {
       pendingProfileEdit.delete(chatId);
