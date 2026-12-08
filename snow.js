@@ -1,4 +1,4 @@
-// IUSI WebApp — Qishki qor effekti (alohida modul)
+// IUSI WebApp — Qishki qor effekti (yengil va silliq versiya)
 // O'chirish uchun ushbu faylni o'chirish kifoya — asosiy tizimga ta'sir qilmaydi.
 (function () {
   if (window.__iusiSnowLoaded) return;
@@ -9,21 +9,18 @@
   canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;';
   document.body.appendChild(canvas);
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: true });
   let W = (canvas.width = window.innerWidth);
   let H = (canvas.height = window.innerHeight);
 
-  window.addEventListener('resize', () => {
-    W = canvas.width = window.innerWidth;
-    H = canvas.height = window.innerHeight;
-  });
-
   const TARGET_SELECTOR = 'button, .tab, .fbtn, .shift-btn, .day-btn, .btn';
-  const caps = new Map(); // element -> { level: 0..5 }
+  const caps = new Map();
   const flakes = [];
   const fallingCaps = [];
+  let cachedTargets = [];
+  let targetsDirty = true;
 
-  const MAX_FLAKES = 42;
+  const MAX_FLAKES = 26;
   for (let i = 0; i < MAX_FLAKES; i++) {
     flakes.push(createFlake(Math.random() * H));
   }
@@ -32,91 +29,101 @@
     return {
       x: Math.random() * W,
       y: yStart,
-      r: 1.4 + Math.random() * 2.4,
-      vy: 0.45 + Math.random() * 0.75,
-      vx: -0.25 + Math.random() * 0.5,
-      alpha: 0.45 + Math.random() * 0.45,
+      r: 1.5 + Math.random() * 2.2,
+      vy: 0.55 + Math.random() * 0.75,
+      vx: -0.2 + Math.random() * 0.4,
+      alpha: 0.45 + Math.random() * 0.4,
       sway: Math.random() * Math.PI * 2
     };
   }
 
-  function getTargets() {
+  function refreshTargets() {
+    targetsDirty = false;
     const list = [];
-    document.querySelectorAll(TARGET_SELECTOR).forEach(el => {
+    const els = document.querySelectorAll(TARGET_SELECTOR);
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
       const rect = el.getBoundingClientRect();
       if (rect.width > 16 && rect.height > 12 && rect.bottom > 0 && rect.top < H) {
-        list.push({ el, rect });
+        list.push({ el, left: rect.left, right: rect.right, top: rect.top, width: rect.width });
       }
-    });
-    return list;
+    }
+    cachedTargets = list;
   }
 
+  let scrollTimer = null;
+  function markDirty() {
+    if (scrollTimer) return;
+    scrollTimer = setTimeout(() => {
+      scrollTimer = null;
+      targetsDirty = true;
+    }, 120);
+  }
+
+  window.addEventListener('resize', () => {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    targetsDirty = true;
+  }, { passive: true });
+
+  window.addEventListener('scroll', markDirty, { passive: true });
+
   function shedAllSnow() {
-    const targets = getTargets();
-    targets.forEach(({ el, rect }) => {
-      const cap = caps.get(el);
-      if (!cap || cap.level <= 0.2) return;
-      const count = Math.min(14, Math.ceil(cap.level * 3));
-      for (let i = 0; i < count; i++) {
+    for (let i = 0; i < cachedTargets.length; i++) {
+      const t = cachedTargets[i];
+      const cap = caps.get(t.el);
+      if (!cap || cap.level <= 0.25) continue;
+      const count = Math.min(8, Math.ceil(cap.level * 2));
+      for (let j = 0; j < count; j++) {
         fallingCaps.push({
-          x: rect.left + Math.random() * rect.width,
-          y: rect.top + Math.random() * 2,
-          r: 1.5 + Math.random() * 2,
-          vx: -1.2 + Math.random() * 2.4,
-          vy: 1.2 + Math.random() * 2.2,
+          x: t.left + Math.random() * t.width,
+          y: t.top + 1,
+          r: 1.5 + Math.random() * 1.8,
+          vx: -1 + Math.random() * 2,
+          vy: 1.2 + Math.random() * 2,
           alpha: 0.85
         });
       }
       cap.level = 0;
-    });
+    }
+    setTimeout(() => { targetsDirty = true; }, 60);
   }
 
-  // Boshqa oynaga / tabga o'tganda yig'ilgan qorlar to'kilib tushadi
   document.addEventListener('click', (e) => {
     if (e.target && e.target.closest(TARGET_SELECTOR)) {
       shedAllSnow();
     }
   }, true);
 
-  let frameCount = 0;
-  let cachedTargets = [];
-
   function tick() {
+    if (targetsDirty) refreshTargets();
     ctx.clearRect(0, 0, W, H);
-    frameCount++;
-    if (frameCount % 15 === 1) {
-      cachedTargets = getTargets();
-    }
 
-    // Tugmalar ustida yig'ilgan qor qatlamini chizish
-    cachedTargets.forEach(({ el, rect }) => {
-      const cap = caps.get(el);
-      if (cap && cap.level > 0.15) {
-        const h = Math.min(4.5, cap.level);
-        ctx.save();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-        ctx.beginPath();
-        ctx.roundRect(rect.left + 3, rect.top - h * 0.45, Math.max(0, rect.width - 6), h, 3);
-        ctx.fill();
-        ctx.restore();
+    // Tugmalar ustida yig'ilgan qor qatlami
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+    for (let i = 0; i < cachedTargets.length; i++) {
+      const t = cachedTargets[i];
+      const cap = caps.get(t.el);
+      if (cap && cap.level > 0.2) {
+        const h = Math.min(4, cap.level);
+        ctx.fillRect(t.left + 4, t.top - h * 0.4, Math.max(0, t.width - 8), h);
       }
-    });
+    }
 
     // Yog'ayotgan qor parchalari
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
       f.sway += 0.02;
-      f.x += f.vx + Math.sin(f.sway) * 0.25;
+      f.x += f.vx + Math.sin(f.sway) * 0.22;
       f.y += f.vy;
 
-      // Tugma ustiga tushishini tekshirish
       let landed = false;
       for (let j = 0; j < cachedTargets.length; j++) {
-        const { el, rect } = cachedTargets[j];
-        if (f.x >= rect.left + 2 && f.x <= rect.right - 2 && f.y >= rect.top - 2 && f.y <= rect.top + 3) {
-          const cap = caps.get(el) || { level: 0 };
-          if (cap.level < 4.5) cap.level += 0.14;
-          caps.set(el, cap);
+        const t = cachedTargets[j];
+        if (f.x >= t.left + 2 && f.x <= t.right - 2 && f.y >= t.top - 2 && f.y <= t.top + 3) {
+          const cap = caps.get(t.el) || { level: 0 };
+          if (cap.level < 4) cap.level += 0.16;
+          caps.set(t.el, cap);
           landed = true;
           break;
         }
@@ -141,7 +148,7 @@
       p.x += p.vx;
       p.y += p.vy;
       p.vy += 0.08;
-      p.alpha -= 0.018;
+      p.alpha -= 0.022;
       if (p.alpha <= 0 || p.y > H + 10) {
         fallingCaps.splice(i, 1);
         continue;
