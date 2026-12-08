@@ -69,6 +69,15 @@
 
   window.addEventListener('scroll', markDirty, { passive: true, capture: true });
 
+  function setCapVisual(el, level) {
+    if (level > 0.2) {
+      const h = Math.min(4, level).toFixed(1);
+      el.style.boxShadow = `inset 0 ${h}px 0 0 rgba(255, 255, 255, 0.9)`;
+    } else {
+      el.style.boxShadow = '';
+    }
+  }
+
   function shedAllSnow() {
     for (let i = 0; i < cachedTargets.length; i++) {
       const t = cachedTargets[i];
@@ -86,6 +95,7 @@
         });
       }
       cap.level = 0;
+      setCapVisual(t.el, 0);
     }
     setTimeout(() => { targetsDirty = true; }, 60);
   }
@@ -100,17 +110,6 @@
     if (targetsDirty) refreshTargets();
     ctx.clearRect(0, 0, W, H);
 
-    // Tugmalar ustida yig'ilgan qor qatlami
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-    for (let i = 0; i < cachedTargets.length; i++) {
-      const t = cachedTargets[i];
-      const cap = caps.get(t.el);
-      if (cap && cap.level > 0.2) {
-        const h = Math.min(4, cap.level);
-        ctx.fillRect(t.left + 4, t.top - h * 0.4, Math.max(0, t.width - 8), h);
-      }
-    }
-
     // Yog'ayotgan qor parchalari
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
@@ -123,7 +122,10 @@
         const t = cachedTargets[j];
         if (f.x >= t.left + 2 && f.x <= t.right - 2 && f.y >= t.top - 2 && f.y <= t.top + 3) {
           const cap = caps.get(t.el) || { level: 0 };
-          if (cap.level < 4) cap.level += 0.16;
+          if (cap.level < 4) {
+            cap.level += 0.2;
+            setCapVisual(t.el, cap.level);
+          }
           caps.set(t.el, cap);
           landed = true;
           break;
