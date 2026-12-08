@@ -3177,6 +3177,14 @@ bot.onText(/^\/profile(?:@\w+)?(?:\s+([\s\S]+))?$/, (msg, match) => {
 const _origAnswerCallbackQuery = bot.answerCallbackQuery.bind(bot);
 bot.answerCallbackQuery = (...args) => _origAnswerCallbackQuery(...args).catch(() => {});
 
+// Kutilmagan tarmoq/API xatolarida bot to'xtab qolmasligi uchun global himoya
+process.on('unhandledRejection', (err) => {
+  console.warn('⚠️ UnhandledRejection:', err?.message || err);
+});
+process.on('uncaughtException', (err) => {
+  console.warn('⚠️ UncaughtException:', err?.message || err);
+});
+
 // Inline tugmalar (Rejim + Tezkor amallar + Ovoz + Fayl eksport)
 bot.on('callback_query', async (query) => {
   const data = query.data || '';
