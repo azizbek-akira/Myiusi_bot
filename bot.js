@@ -179,15 +179,18 @@ const server = http.createServer((req, res) => {
     }
   }
   if (reqPath === '/api/rooms') {
+    const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const { weekday, hhmm } = getTashkentTimeInfo();
-    const { slot, status } = getActiveOrNextSlot(hhmm);
+    const defaultShift = hhmm >= '17:00' ? 'eve' : 'day';
+    const shift = reqUrl.searchParams.get('shift') === 'day' ? 'day' : (reqUrl.searchParams.get('shift') === 'eve' ? 'eve' : defaultShift);
+    const { slot, status } = getActiveOrNextSlot(hhmm, shift);
     const busyObj = {};
     if (WEEKDAYS.includes(weekday) && status === 'now') {
       const bMap = getBusyRoomsMap(weekday, slot);
       for (const [k, v] of bMap.entries()) busyObj[k] = v;
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ rooms: ROOMS_DB, busy: busyObj, slot: status === 'now' ? slot : 'IUSI' }));
+    return res.end(JSON.stringify({ rooms: ROOMS_DB, busy: busyObj, slot: status === 'now' ? slot : 'IUSI', shift }));
   }
   if (reqPath === '/api/schedule') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
