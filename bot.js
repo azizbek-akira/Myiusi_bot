@@ -3204,10 +3204,9 @@ bot.on('callback_query', async (query) => {
     await bot.deleteMessage(chatId, query.message.message_id).catch(() => {});
 
     if (isWelcome) {
-      const fakeMsg = { chat: query.message.chat, from: query.from };
-      await sendWelcome(fakeMsg);
       const existingPref = userSchedulePrefs.get(String(chatId));
       if (!existingPref || existingPref.groupIdx === undefined) {
+        pendingOnboardingWelcome.add(String(chatId));
         const askText = saved === 'ru'
           ? `🎓 <b>Выберите вашу учебную группу:</b>\n\nℹ️ Этот выбор сохранится как ваша основная группа — расписание и напоминания будут приходить по ней. Позже вы сможете изменить её в ⚙️ Настройках.`
           : `🎓 <b>O‘zingiz o‘qiydigan guruhni tanlang:</b>\n\nℹ️ Ushbu tanlov sizning asosiy guruhingiz sifatida saqlanadi va kunlik dars jadvali hamda eslatmalar shu guruh bo‘yicha yuboriladi. Keyinchalik buni ⚙️ Sozlamalar orqali o‘zgartirishingiz mumkin.`;
@@ -3216,7 +3215,8 @@ bot.on('callback_query', async (query) => {
           reply_markup: buildShiftKeyboard(saved)
         });
       }
-      return;
+      const fakeMsg = { chat: query.message.chat, from: query.from };
+      return sendWelcome(fakeMsg);
     }
 
     const opts = !isGroupChat(query.message)
@@ -3226,6 +3226,7 @@ bot.on('callback_query', async (query) => {
   }
 
 const pendingGroupChange = new Set();
+const pendingOnboardingWelcome = new Set();
 
   // -0.5. Sozlamalar menyusi (cfg:...)
   if (data.startsWith('cfg:')) {
@@ -3528,12 +3529,17 @@ const pendingGroupChange = new Set();
 
       await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Выбрано' : 'Tanlandi'}: ${groupName}` });
       const { weekday } = getTashkentTimeInfo();
-      return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
+      await bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
         reply_markup: buildScheduleKeyboard(chatId, groupIdx, weekday)
       });
+      if (pendingOnboardingWelcome.has(String(chatId))) {
+        pendingOnboardingWelcome.delete(String(chatId));
+        return sendWelcome({ chat: query.message.chat, from: query.from });
+      }
+      return;
     }
 
     if (action === 'd') {
