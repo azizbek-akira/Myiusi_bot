@@ -797,26 +797,73 @@ async function fetchFreeWebSearchContext(query) {
   if (!q || q.length < 3 || q.length > 260) return '';
   const results = [];
 
+  // 1. Google News RSS (eng yangi voqealar va sport/yangiliklar uchun, CAPTCHA siz)
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
-    const ddgRes = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; IUSIBot/1.0)' },
+    const rssRes = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=uz&gl=UZ&ceid=UZ:uz`, {
       signal: controller.signal
     });
     clearTimeout(timer);
-    if (ddgRes.ok) {
-      const html = await ddgRes.text();
-      const snippetRe = /<a[^>]+class="result__a"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+    if (rssRes.ok) {
+      const xml = await rssRes.text();
+      const itemRe = /<item>[\s\S]*?<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>[\s\S]*?<pubDate>([\s\S]*?)<\/pubDate>/gi;
+      const itemRePlain = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<pubDate>([\s\S]*?)<\/pubDate>/gi;
       let m;
-      while ((m = snippetRe.exec(html)) !== null && results.length < 4) {
-        const title = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-        const snip = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-        if (title && snip) results.push(`• ${title}: ${snip}`);
+      while ((m = itemRe.exec(xml) || itemRePlain.exec(xml)) !== null && results.length < 4) {
+        const title = m[1].replace(/<[^>]+>/g, '').trim();
+        const dt = m[2].trim().slice(0, 16);
+        if (title) results.push(`• [Yangilik ${dt}] ${title}`);
       }
     }
   } catch {}
 
+  // 2. Inglizcha Google News RSS (xalqaro sport/turnirlar uchun)
+  if (results.length < 2) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const rssEn = await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`, {
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (rssEn.ok) {
+        const xml = await rssEn.text();
+        const itemRePlain = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<pubDate>([\s\S]*?)<\/pubDate>/gi;
+        let m;
+        while ((m = itemRePlain.exec(xml)) !== null && results.length < 5) {
+          const title = m[1].replace(/<!\[CDATA\[|\]\]>|<[^>]+>/g, '').trim();
+          const dt = m[2].trim().slice(0, 16);
+          if (title) results.push(`• [News ${dt}] ${title}`);
+        }
+      }
+    } catch {}
+  }
+
+  // 3. DuckDuckGo HTML
+  if (results.length < 2) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const ddgRes = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; IUSIBot/1.0)' },
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (ddgRes.ok) {
+        const html = await ddgRes.text();
+        const snippetRe = /<a[^>]+class="result__a"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+        let m;
+        while ((m = snippetRe.exec(html)) !== null && results.length < 5) {
+          const title = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+          const snip = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+          if (title && snip) results.push(`• ${title}: ${snip}`);
+        }
+      }
+    } catch {}
+  }
+
+  // 4. Wikipedia (O'zbekcha)
   if (results.length === 0) {
     try {
       const controller = new AbortController();
@@ -840,11 +887,18 @@ async function fetchFreeWebSearchContext(query) {
 
 async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
   let lastError = null;
-  const lastUserPart = Array.isArray(contents) && contents.length > 0
-    ? contents[contents.length - 1]?.parts?.find((p) => typeof p.text === 'string')?.text || ''
-    : '';
+  const userTexts = Array.isArray(contents)
+    ? contents.filter((c) => c.role === 'user').map((c) => c.parts?.find((p) => typeof p.text === 'string')?.text || '').filter(Boolean)
+    : [];
+  const lastUserPart = userTexts[userTexts.length - 1] || '';
+  const prevUserPart = userTexts.length >= 2 ? userTexts[userTexts.length - 2] : '';
+  // Agar oxirgi savol juda qisqa yoki olmosh bilan bo'lsa ("u hozirda..."), oldingi savol mavzusini qo'shib qidiramiz
+  const searchQuery = (lastUserPart.length < 45 && prevUserPart && /\b(u|bu|ular|uni|o'sha|он|она|они)\b/i.test(lastUserPart))
+    ? `${prevUserPart.slice(0, 60)} ${lastUserPart}`
+    : lastUserPart;
   const isSimpleTextQuery = extraGenConfig.responseMimeType !== 'application/json' && lastUserPart.trim().length >= 3 && lastUserPart.trim().length <= 260;
   let freeWebContext = null;
+  const todayStr = getTashkentTimeInfo().dateStr;
 
   for (const modelName of MODELS) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
@@ -867,17 +921,18 @@ async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
       });
       let data = await apiRes.json();
 
-      // Agar model google_search ni qo'llamasa yoki Search kvotasi tugagan bo'lsa (400/403/429), bepul DuckDuckGo/Wiki zaxirasi bilan qayta urinamiz
+      // Agar model google_search ni qo'llamasa yoki Search kvotasi tugagan bo'lsa (400/403/429), bepul Google News / DDG / Wiki zaxirasi bilan qayta urinamiz
       if (!apiRes.ok && isSimpleTextQuery && (apiRes.status === 400 || apiRes.status === 403 || apiRes.status === 429)) {
         delete reqBody.tools;
         if (freeWebContext === null) {
-          freeWebContext = await fetchFreeWebSearchContext(lastUserPart);
+          freeWebContext = await fetchFreeWebSearchContext(searchQuery);
         }
-        if (freeWebContext) {
-          reqBody.systemInstruction = {
-            parts: [{ text: `${systemPrompt}\n\n🌐 Internetdan topilgan qo'shimcha yangi ma'lumotlar (foydalanish uchun):\n${freeWebContext}` }]
-          };
-        }
+        reqBody.systemInstruction = {
+          parts: [{
+            text: `${systemPrompt}\n\n📅 Bugungi sana: ${todayStr}` +
+              (freeWebContext ? `\n🌐 Internetdan topilgan yangi ma'lumotlar (bugungi holat uchun shularga asoslanib javob ber):\n${freeWebContext}` : '')
+          }]
+        };
         apiRes = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
