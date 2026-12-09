@@ -792,9 +792,59 @@ async function downloadTelegramFile(fileId) {
   return Buffer.from(arrayBuf);
 }
 
+async function fetchFreeWebSearchContext(query) {
+  const q = String(query || '').trim();
+  if (!q || q.length < 3 || q.length > 260) return '';
+  const results = [];
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const ddgRes = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; IUSIBot/1.0)' },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (ddgRes.ok) {
+      const html = await ddgRes.text();
+      const snippetRe = /<a[^>]+class="result__a"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      while ((m = snippetRe.exec(html)) !== null && results.length < 4) {
+        const title = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        const snip = m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        if (title && snip) results.push(`• ${title}: ${snip}`);
+      }
+    }
+  } catch {}
+
+  if (results.length === 0) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const wikiRes = await fetch(`https://uz.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&format=json&utf8=1&srlimit=2`, {
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (wikiRes.ok) {
+        const wData = await wikiRes.json();
+        for (const item of (wData.query?.search || [])) {
+          const clean = String(item.snippet || '').replace(/<[^>]+>/g, '').trim();
+          if (clean) results.push(`• ${item.title}: ${clean}`);
+        }
+      }
+    } catch {}
+  }
+
+  return results.join('\n');
+}
+
 async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
   let lastError = null;
-  const useSearch = extraGenConfig.responseMimeType !== 'application/json';
+  const lastUserPart = Array.isArray(contents) && contents.length > 0
+    ? contents[contents.length - 1]?.parts?.find((p) => typeof p.text === 'string')?.text || ''
+    : '';
+  const isSimpleTextQuery = extraGenConfig.responseMimeType !== 'application/json' && lastUserPart.trim().length >= 3 && lastUserPart.trim().length <= 260;
+  let freeWebContext = null;
 
   for (const modelName of MODELS) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
@@ -808,7 +858,7 @@ async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
           ...extraGenConfig
         }
       };
-      if (useSearch) reqBody.tools = [{ google_search: {} }];
+      if (isSimpleTextQuery) reqBody.tools = [{ google_search: {} }];
 
       let apiRes = await fetch(url, {
         method: 'POST',
@@ -817,9 +867,17 @@ async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
       });
       let data = await apiRes.json();
 
-      // Agar model google_search ni qo'llamasa, qidiruvsiz qayta urinamiz
-      if (!apiRes.ok && useSearch && apiRes.status === 400) {
+      // Agar model google_search ni qo'llamasa yoki Search kvotasi tugagan bo'lsa (400/403/429), bepul DuckDuckGo/Wiki zaxirasi bilan qayta urinamiz
+      if (!apiRes.ok && isSimpleTextQuery && (apiRes.status === 400 || apiRes.status === 403 || apiRes.status === 429)) {
         delete reqBody.tools;
+        if (freeWebContext === null) {
+          freeWebContext = await fetchFreeWebSearchContext(lastUserPart);
+        }
+        if (freeWebContext) {
+          reqBody.systemInstruction = {
+            parts: [{ text: `${systemPrompt}\n\n🌐 Internetdan topilgan qo'shimcha yangi ma'lumotlar (foydalanish uchun):\n${freeWebContext}` }]
+          };
+        }
         apiRes = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
