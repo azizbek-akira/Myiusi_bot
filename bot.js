@@ -254,6 +254,7 @@ const sentRawMessages = new Map();
 const activeReminders = new Map();
 const pendingProfileEdit = new Map();
 const pendingScheduleUpload = new Map();
+const pendingParsedSchedules = new Map();
 
 function loadUserProfiles() {
   try {
@@ -1366,8 +1367,9 @@ function isEveningGroup(groupName) {
 
 function formatGroupDisplayName(groupName) {
   return String(groupName || '')
-    .replace(/^26K-(\d)\b/i, '26-0$1')
-    .replace(/^26K-/i, '26-')
+    .replace(/^(\d{2})K-(\d)\b/i, '$1-0$2')
+    .replace(/^(\d{2})K-/i, '$1-')
+    .replace(/^Kechki\s+/i, '')
     .replace(/YЮРИСПРУДЕНЦИЯ/g, 'ЮРИСПРУДЕНЦИЯ')
     .trim();
 }
@@ -2588,11 +2590,13 @@ function parseMatrixExcelBufferToSchedules(buffer) {
     const dayCell = (subjectRow[0] || '').toLowerCase();
     if (EXCEL_DAY_MAP[dayCell]) currentDay = EXCEL_DAY_MAP[dayCell];
 
-    const timeClean = (subjectRow[1] || '').replace(/\s+/g, '');
-    if (!timeClean || !currentDay || !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(timeClean)) {
+    const timeClean = (subjectRow[1] || '').replace(/[–—]/g, '-').replace(/\s+/g, '');
+    const timeMatch = timeClean.match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
+    if (!timeMatch || !currentDay) {
       r += 1;
       continue;
     }
+    const normalizedTime = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}-${timeMatch[3].padStart(2, '0')}:${timeMatch[4]}`;
 
     const teacherRow = rows[r + 1] || [];
     const metaRow = rows[r + 2] || [];
@@ -2607,7 +2611,7 @@ function parseMatrixExcelBufferToSchedules(buffer) {
 
       if (!result[gName][currentDay]) result[gName][currentDay] = [];
       result[gName][currentDay].push({
-        time: timeClean,
+        time: normalizedTime,
         subject,
         teacher,
         type,
@@ -2645,8 +2649,45 @@ function validateSchedulesObject(obj) {
   return lessonCount;
 }
 
+function detectShiftOfSchedules(obj) {
+  let dayLessons = 0;
+  let eveLessons = 0;
+  for (const days of Object.values(obj || {})) {
+    for (const list of Object.values(days || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const l of list) {
+        const m = String(l.time || '').match(/^(\d{1,2}):/);
+        if (m) {
+          if (parseInt(m[1], 10) >= 17) eveLessons++;
+          else dayLessons++;
+        }
+      }
+    }
+  }
+  if (eveLessons > 0 && dayLessons === 0) return 'eve';
+  if (dayLessons > 0 && eveLessons === 0) return 'day';
+  return 'mixed';
+}
+
+function makeEveningKey(g) {
+  const s = String(g || '').trim();
+  if (/^\d{2}K-/i.test(s) || /^kechki\s+/i.test(s)) return s;
+  if (/^\d{2}-/.test(s)) return s.replace(/^(\d{2})-/, '$1K-');
+  return `Kechki ${s}`;
+}
+
 function reloadSchedulesInMemory(newSchedulesObj) {
   validateSchedulesObject(newSchedulesObj);
+
+  // Jadval yangilanishidan oldin talabalarning eski guruh nomlarini eslab qolamiz (indeks siljimasligi uchun)
+  const oldGroupNames = GROUP_NAMES.slice();
+  const userOldGroups = new Map();
+  for (const [cid, pref] of userSchedulePrefs.entries()) {
+    if (pref && Number.isInteger(pref.groupIdx) && oldGroupNames[pref.groupIdx]) {
+      userOldGroups.set(cid, oldGroupNames[pref.groupIdx]);
+    }
+  }
+
   if (fs.existsSync(SCHEDULES_FILE)) {
     fs.copyFileSync(SCHEDULES_FILE, SCHEDULES_BACKUP_FILE);
   }
@@ -2656,6 +2697,23 @@ function reloadSchedulesInMemory(newSchedulesObj) {
   GROUP_NAMES = Object.keys(SCHEDULES);
   ALL_ROOMS = computeAllRooms(SCHEDULES);
   TEACHERS_LIST = buildTeacherIndex();
+
+  // Talabalarning groupIdx larini yangi GROUP_NAMES dagi mos guruhga qayta bog'laymiz
+  let remapped = false;
+  for (const [cid, oldName] of userOldGroups.entries()) {
+    let newIdx = GROUP_NAMES.indexOf(oldName);
+    if (newIdx === -1) {
+      const oldDisp = formatGroupDisplayName(oldName).toLowerCase();
+      const oldIsEve = /kechki|вечер|\d{2}k-/i.test(oldName);
+      newIdx = GROUP_NAMES.findIndex((g) => formatGroupDisplayName(g).toLowerCase() === oldDisp && isEveningGroup(g) === oldIsEve);
+    }
+    const pref = userSchedulePrefs.get(cid);
+    if (pref && newIdx !== -1 && pref.groupIdx !== newIdx) {
+      userSchedulePrefs.set(cid, { ...pref, groupIdx: newIdx });
+      remapped = true;
+    }
+  }
+  if (remapped) saveSchedulePrefs();
 
   return {
     groupsCount: GROUP_NAMES.length,
@@ -3262,6 +3320,72 @@ bot.on('callback_query', async (query) => {
 
   if (!isAuthorized(userId)) {
     return bot.answerCallbackQuery(query.id, { text: tr(lang, 'no_access'), show_alert: true });
+  }
+
+  // Admin jadval yuklashni tasdiqlash (schupd:day|eve|all|cancel)
+  if (data.startsWith('schupd:')) {
+    if (!isAdmin(userId)) return bot.answerCallbackQuery(query.id);
+    const mode = data.split(':')[1];
+    const pending = pendingParsedSchedules.get(String(chatId));
+    pendingParsedSchedules.delete(String(chatId));
+
+    if (mode === 'cancel' || !pending) {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? 'Отменено' : 'Bekor qilindi' });
+      return bot.editMessageText(
+        lang === 'ru' ? '❌ Обновление расписания отменено.' : '❌ Jadvalni yangilash bekor qilindi.',
+        { chat_id: chatId, message_id: query.message.message_id }
+      ).catch(() => {});
+    }
+
+    try {
+      let merged = {};
+      if (mode === 'day') {
+        // Avval yangi kunduzgi, keyin eski kechki guruhlar (tartib barqaror qoladi)
+        for (const [g, d] of Object.entries(pending.newSchedules)) {
+          merged[g] = d;
+        }
+        for (const [g, d] of Object.entries(SCHEDULES)) {
+          if (isEveningGroup(g)) merged[g] = d;
+        }
+      } else if (mode === 'eve') {
+        // Avval eski kunduzgi, keyin yangi kechki guruhlar (tartib barqaror qoladi)
+        for (const [g, d] of Object.entries(SCHEDULES)) {
+          if (!isEveningGroup(g)) merged[g] = d;
+        }
+        for (const [g, d] of Object.entries(pending.newSchedules)) {
+          merged[makeEveningKey(g)] = d;
+        }
+      } else {
+        merged = pending.newSchedules;
+      }
+
+      const stats = reloadSchedulesInMemory(merged);
+      const modeLabel = mode === 'day'
+        ? (lang === 'ru' ? '☀️ Дневное обучение' : '☀️ Kunduzgi ta’lim')
+        : (mode === 'eve' ? (lang === 'ru' ? '🌙 Вечернее обучение' : '🌙 Kechki ta’lim') : (lang === 'ru' ? '📦 Полная замена' : '📦 To‘liq yangilash'));
+
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? '✅ Обновлено!' : '✅ Yangilandi!' });
+      return bot.editMessageText(
+        lang === 'ru'
+          ? `✅ <b>Расписание успешно обновлено!</b> (${modeLabel})\n\n` +
+            `🎓 Всего групп: <b>${stats.groupsCount}</b>\n` +
+            `🚪 Аудиторий: <b>${stats.roomsCount}</b>\n` +
+            `👨‍🏫 Преподавателей: <b>${stats.teachersCount}</b>\n\n` +
+            `<i>Другое отделение осталось без изменений.</i>`
+          : `✅ <b>Dars jadvali muvaffaqiyatli yangilandi!</b> (${modeLabel})\n\n` +
+            `🎓 Jami guruhlar: <b>${stats.groupsCount} ta</b>\n` +
+            `🚪 Xonalar: <b>${stats.roomsCount} ta</b>\n` +
+            `👨‍🏫 O'qituvchilar: <b>${stats.teachersCount} nafar</b>\n\n` +
+            `<i>Ikkinchi smena ma’lumotlari saqlab qolindi.</i>`,
+        { chat_id: chatId, message_id: query.message.message_id, parse_mode: 'HTML' }
+      ).catch(() => {});
+    } catch (err) {
+      await bot.answerCallbackQuery(query.id);
+      return bot.editMessageText(
+        (lang === 'ru' ? '⚠️ Ошибка: ' : '⚠️ Xatolik: ') + escapeHtml(err.message),
+        { chat_id: chatId, message_id: query.message.message_id, parse_mode: 'HTML' }
+      ).catch(() => {});
+    }
   }
 
   // -1. Til tanlash (lang:uz_ask|back|uz|uz_cyrl|ru[:welcome])
@@ -4224,21 +4348,45 @@ bot.on('message', async (msg) => {
         const newSchedules = lowerName.endsWith('.json')
           ? JSON.parse(buffer.toString('utf8'))
           : parseMatrixExcelBufferToSchedules(buffer);
-        const stats = reloadSchedulesInMemory(newSchedules);
+        const lessonCount = validateSchedulesObject(newSchedules);
+        const groupCount = Object.keys(newSchedules).length;
+        const detected = detectShiftOfSchedules(newSchedules);
+        const detectedLabel = detected === 'eve'
+          ? (lang === 'ru' ? '🌙 Вечернее (18:00+)' : '🌙 Kechki (18:00+)')
+          : (detected === 'day'
+              ? (lang === 'ru' ? '☀️ Дневное (10:00–16:20)' : '☀️ Kunduzgi (10:00–16:20)')
+              : (lang === 'ru' ? '📦 Смешанное (оба)' : '📦 Aralash (ikkalasi)'));
+        pendingParsedSchedules.set(String(chatId), { newSchedules, fileName });
         return bot.sendMessage(
           chatId,
           lang === 'ru'
-            ? `✅ <b>Расписание успешно обновлено без перезагрузки!</b>\n\n` +
-              `🎓 Групп: <b>${stats.groupsCount}</b>\n` +
-              `🚪 Аудиторий: <b>${stats.roomsCount}</b>\n` +
-              `👨‍🏫 Преподавателей: <b>${stats.teachersCount}</b>\n\n` +
-              `<i>Теперь команды /jadval, /xona и /ustoz используют новые данные.</i>`
-            : `✅ <b>Dars jadvali qayta ishga tushirmasdan muvaffaqiyatli yangilandi!</b>\n\n` +
-              `🎓 Guruhlar: <b>${stats.groupsCount} ta</b>\n` +
-              `🚪 Xonalar: <b>${stats.roomsCount} ta</b>\n` +
-              `👨‍🏫 O'qituvchilar: <b>${stats.teachersCount} nafar</b>\n\n` +
-              `<i>Endi /jadval, /xona va /ustoz buyruqlari yangi ma'lumotlar bilan ishlaydi.</i>`,
-          { parse_mode: 'HTML' }
+            ? `📄 <b>Файл проверен:</b> <code>${escapeHtml(fileName)}</code>\n` +
+              `🎓 Найдено групп: <b>${groupCount}</b> (пар: <b>${lessonCount}</b>)\n` +
+              `🔍 Автоопределение: <b>${detectedLabel}</b>\n\n` +
+              `❓ <b>Для какого отделения этот файл?</b>\n` +
+              `<i>Чтобы не затереть другое расписание, выберите нужный вариант:</i>`
+            : `📄 <b>Fayl tekshirildi:</b> <code>${escapeHtml(fileName)}</code>\n` +
+              `🎓 Topilgan guruhlar: <b>${groupCount} ta</b> (darslar: <b>${lessonCount} ta</b>)\n` +
+              `🔍 Avto-aniqlash: <b>${detectedLabel}</b>\n\n` +
+              `❓ <b>Bu jadval qaysi ta’lim shakli uchun?</b>\n` +
+              `<i>Boshqa smena ma’lumotlari o‘chib ketmasligi uchun tanlang:</i>`,
+          {
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  { text: lang === 'ru' ? '☀️ Только Дневное' : '☀️ Faqat Kunduzgi', callback_data: 'schupd:day' },
+                  { text: lang === 'ru' ? '🌙 Только Вечернее' : '🌙 Faqat Kechki', callback_data: 'schupd:eve' }
+                ],
+                [
+                  { text: lang === 'ru' ? '📦 Полная замена (Оба)' : '📦 To‘liq almashtirish (Ikkalasi)', callback_data: 'schupd:all' }
+                ],
+                [
+                  { text: lang === 'ru' ? '❌ Отмена' : '❌ Bekor qilish', callback_data: 'schupd:cancel' }
+                ]
+              ]
+            }
+          }
         );
       } catch (err) {
         console.error("Jadval yangilash xatosi:", err.message);
