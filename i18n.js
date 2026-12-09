@@ -16,11 +16,26 @@ function loadUserLangs() {
 }
 
 const userLangs = loadUserLangs();
+let langPersistHandler = null;
+
+function setLangPersistHandler(fn) {
+  langPersistHandler = typeof fn === 'function' ? fn : null;
+}
+
+function replaceAllLangs(obj) {
+  if (!obj || typeof obj !== 'object') return;
+  userLangs.clear();
+  for (const [k, v] of Object.entries(obj)) userLangs.set(k, v);
+  try {
+    fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch {}
+}
 
 function saveUserLangs() {
   try {
     const obj = Object.fromEntries(userLangs.entries());
     fs.writeFileSync(USER_LANGS_FILE, JSON.stringify(obj, null, 2), 'utf8');
+    if (langPersistHandler) langPersistHandler(obj);
   } catch (err) {
     console.warn("user_languages.json saqlashda xato:", err.message);
   }
@@ -472,6 +487,8 @@ module.exports = {
   isRussian,
   hasSelectedLang,
   setLang,
+  setLangPersistHandler,
+  replaceAllLangs,
   getLangStats,
   toUzbekCyrillicHtml,
   localizeText,

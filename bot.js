@@ -91,7 +91,7 @@ async function supabaseLoadAll() {
         fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify(row.value, null, 2), 'utf8');
         loadedKeys.push('blocked_users');
       } else if (row.key === 'user_langs' && row.value && typeof row.value === 'object') {
-        replaceAllLangs(row.value);
+        if (typeof replaceAllLangs === 'function') replaceAllLangs(row.value);
         loadedKeys.push('user_langs');
       } else if (row.key === 'bot_stats' && row.value && typeof row.value === 'object') {
         botStats = { totalActions: 0, users: {}, commands: {}, daily: {}, ...row.value };
@@ -2617,7 +2617,9 @@ function buildTeacherIndex() {
 }
 
 let TEACHERS_LIST = buildTeacherIndex();
-setLangPersistHandler((langsObj) => supabaseUpsert('user_langs', langsObj));
+if (typeof setLangPersistHandler === 'function') {
+  setLangPersistHandler((langsObj) => supabaseUpsert('user_langs', langsObj));
+}
 supabaseLoadAll();
 
 // ==================== ADMIN: JADVALNI JONLI YANGILASH ====================
