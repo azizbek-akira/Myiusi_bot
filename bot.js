@@ -90,6 +90,13 @@ async function supabaseLoadAll() {
         for (const id of row.value) blockedUsers.add(String(id));
         fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify(row.value, null, 2), 'utf8');
         loadedKeys.push('blocked_users');
+      } else if (row.key === 'user_langs' && row.value && typeof row.value === 'object') {
+        replaceAllLangs(row.value);
+        loadedKeys.push('user_langs');
+      } else if (row.key === 'bot_stats' && row.value && typeof row.value === 'object') {
+        botStats = { totalActions: 0, users: {}, commands: {}, daily: {}, ...row.value };
+        fs.writeFileSync(BOT_STATS_FILE, JSON.stringify(botStats, null, 2), 'utf8');
+        loadedKeys.push('bot_stats');
       } else if (row.key === 'schedules' && row.value && typeof row.value === 'object' && Object.keys(row.value).length > 0) {
         SCHEDULES = row.value;
         GROUP_NAMES = Object.keys(SCHEDULES);
@@ -108,6 +115,8 @@ const {
   getLang,
   hasSelectedLang,
   setLang,
+  setLangPersistHandler,
+  replaceAllLangs,
   getLangStats,
   localizeText,
   localizeMarkup,
@@ -425,6 +434,7 @@ function saveBotStatsImmediate() {
   }
   try {
     fs.writeFileSync(BOT_STATS_FILE, JSON.stringify(botStats, null, 2), 'utf8');
+    supabaseUpsert('bot_stats', botStats);
   } catch (err) {
     console.warn("bot_stats.json saqlashda xato:", err.message);
   }
@@ -1698,12 +1708,6 @@ function handleScheduleCommand(msg, queryArg = '') {
 
     if (matches.length === 1) {
       const idx = matches[0].idx;
-      const existing = userSchedulePrefs.get(String(chatId)) || {};
-      if (existing.groupIdx === undefined) {
-        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: idx, notify: existing.notify !== false });
-        saveSchedulePrefs();
-      }
-
       const { weekday } = getTashkentTimeInfo();
       return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[idx], weekday, false, lang), {
         parse_mode: 'HTML',
@@ -1747,8 +1751,8 @@ function handleScheduleCommand(msg, queryArg = '') {
   return bot.sendMessage(
     chatId,
     lang === 'ru'
-      ? "📅 <b>Расписание занятий</b>\n\nВыберите форму обучения (или найдите группу через <code>/jadval 26-01</code>):"
-      : "📅 <b>Dars jadvali</b>\n\nTa'lim shaklini tanlang (yoki <code>/jadval 26-01</code> deb qidiring):",
+      ? "📅 <b>Расписание занятий</b>\n\nВыберите форму обучения (или найдите группу через <code>/jadval 26-01</code>):\n\n<i>💡 Открыв свою группу, нажмите <b>«📌 Сделать моей группой»</b> — тогда бот будет присылать вам ежедневное расписание и напоминания.</i>"
+      : "📅 <b>Dars jadvali</b>\n\nTa'lim shaklini tanlang (yoki <code>/jadval 26-01</code> deb qidiring):\n\n<i>💡 O‘z guruhingizni ochgach, kunlik jadval va eslatmalar kelishi uchun pastdagi <b>«📌 Mening guruhim sifatida saqlash»</b> tugmasini bosing.</i>",
     { parse_mode: 'HTML', reply_markup: buildShiftKeyboard(lang) }
   );
 }
@@ -2608,6 +2612,7 @@ function buildTeacherIndex() {
 }
 
 let TEACHERS_LIST = buildTeacherIndex();
+setLangPersistHandler((langsObj) => supabaseUpsert('user_langs', langsObj));
 supabaseLoadAll();
 
 // ==================== ADMIN: JADVALNI JONLI YANGILASH ====================
@@ -3779,12 +3784,6 @@ bot.on('callback_query', async (query) => {
       const groupIdx = parseInt(parts[2], 10);
       const groupName = GROUP_NAMES[groupIdx];
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
-
-      const existing = userSchedulePrefs.get(String(chatId)) || {};
-      if (existing.groupIdx === undefined) {
-        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
-        saveSchedulePrefs();
-      }
 
       await bot.answerCallbackQuery(query.id, { text: formatGroupDisplayName(groupName) });
       const { weekday } = getTashkentTimeInfo();
