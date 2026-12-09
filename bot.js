@@ -1455,6 +1455,7 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang
 function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
   const lang = getLang(chatId);
   const pref = userSchedulePrefs.get(String(chatId)) || {};
+  const isMyGroup = pref.groupIdx === groupIdx;
   const notifyOn = pref.notify !== false;
   const beforeOn = pref.beforeLesson === true;
   const { weekday } = getTashkentTimeInfo();
@@ -1490,7 +1491,15 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
         }
       ],
       [
-        { text: lang === 'ru' ? '🔄 Сменить группу' : "🔄 Guruhni o'zgartirish", callback_data: 'sch:shifts' }
+        {
+          text: isMyGroup
+            ? (lang === 'ru' ? '✅ Моя основная группа' : '✅ Mening asosiy guruhim')
+            : (lang === 'ru' ? '📌 Сделать моей группой' : '📌 Mening guruhim sifatida saqlash'),
+          callback_data: `sch:setmy:${groupIdx}`
+        }
+      ],
+      [
+        { text: lang === 'ru' ? '🔄 Другая группа' : "🔄 Boshqa guruhni ko'rish", callback_data: 'sch:shifts' }
       ],
       ...(WEBAPP_BASE_URL ? [[{
         text: lang === 'ru' ? '📊 Расписание (Web)' : '📊 Haftalik jadval (Web)',
@@ -3509,10 +3518,12 @@ bot.on('callback_query', async (query) => {
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
-      saveSchedulePrefs();
+      if (existing.groupIdx === undefined) {
+        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
+        saveSchedulePrefs();
+      }
 
-      await bot.answerCallbackQuery(query.id, { text: `${lang === 'ru' ? 'Выбрано' : 'Tanlandi'}: ${groupName}` });
+      await bot.answerCallbackQuery(query.id, { text: groupName });
       const { weekday } = getTashkentTimeInfo();
       return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
         chat_id: chatId,
@@ -3520,6 +3531,26 @@ bot.on('callback_query', async (query) => {
         parse_mode: 'HTML',
         reply_markup: buildScheduleKeyboard(chatId, groupIdx, weekday)
       });
+    }
+
+    if (action === 'setmy') {
+      const groupIdx = parseInt(parts[2], 10);
+      const groupName = GROUP_NAMES[groupIdx];
+      if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
+
+      const existing = userSchedulePrefs.get(String(chatId)) || {};
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
+      saveSchedulePrefs();
+
+      await bot.answerCallbackQuery(query.id, {
+        text: lang === 'ru' ? `✅ Основная группа сохранена: ${groupName}` : `✅ Asosiy guruh saqlandi: ${groupName}`,
+        show_alert: false
+      });
+      const { weekday } = getTashkentTimeInfo();
+      return bot.editMessageReplyMarkup(buildScheduleKeyboard(chatId, groupIdx, weekday), {
+        chat_id: chatId,
+        message_id: query.message.message_id
+      }).catch(() => {});
     }
 
     if (action === 'd') {
