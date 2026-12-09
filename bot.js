@@ -3884,7 +3884,8 @@ bot.on('message', async (msg) => {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       trackStat(msg, '/hozir');
-      const groupName = getUserGroup(chatId);
+      const pref = userSchedulePrefs.get(String(chatId));
+      const groupName = pref && pref.groupIdx !== undefined ? GROUP_NAMES[pref.groupIdx] : null;
       const lang = getLang(chatId);
       if (!groupName || !SCHEDULES[groupName]) {
         return handleScheduleCommand(msg, '');
