@@ -3726,7 +3726,9 @@ bot.on('callback_query', async (query) => {
     if (action === 'shifts') {
       await bot.answerCallbackQuery(query.id);
       return bot.editMessageText(
-        lang === 'ru' ? "📅 <b>Выберите форму обучения:</b>" : "📅 <b>Ta'lim shaklini tanlang:</b>",
+        lang === 'ru'
+          ? "📅 <b>Выберите форму обучения:</b>\n\n<i>💡 Открыв свою группу, нажмите <b>«📌 Сделать моей группой»</b> — тогда бот будет присылать вам ежедневное расписание и напоминания.</i>"
+          : "📅 <b>Ta'lim shaklini tanlang:</b>\n\n<i>💡 O‘z guruhingizni ochgach, kunlik jadval va eslatmalar kelishi uchun pastdagi <b>«📌 Mening guruhim sifatida saqlash»</b> tugmasini bosing.</i>",
         {
           chat_id: chatId,
           message_id: query.message.message_id,
