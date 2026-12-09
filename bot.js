@@ -468,6 +468,7 @@ bot.setMyCommands([
   { command: 'settings', description: '⚙️ Sozlamalar (til, bildirishnomalar, profil)' },
   { command: 'lang', description: "🌐 Tilni o'zgartirish (O'zbekcha / Русский)" },
   { command: 'clear', description: '🧹 Suhbat tarixini tozalash' },
+  { command: 'about', description: '👨‍💻 Loyiha va muallif haqida' },
   { command: 'help', description: "ℹ️ Yordam va qo'llanma" }
 ]).catch((err) => console.warn("Menu sozlashda ogohlantirish:", err.message));
 
@@ -487,6 +488,7 @@ bot.setMyCommands([
   { command: 'settings', description: '⚙️ Настройки (язык, уведомления, профиль)' },
   { command: 'lang', description: '🌐 Сменить язык (O‘zbekcha / Русский)' },
   { command: 'clear', description: '🧹 Очистить историю диалога' },
+  { command: 'about', description: '👨‍💻 О проекте и авторе' },
   { command: 'help', description: 'ℹ️ Помощь и инструкция' }
 ], { language_code: 'ru' }).catch((err) => console.warn("RU Menu sozlashda ogohlantirish:", err.message));
 
@@ -939,7 +941,8 @@ function sendWelcome(msg) {
 • 👤 <b>/profile</b> — Профиль • ⚙️ <b>/settings</b> — Настройки • 🌐 <b>/lang</b> — Язык
 • 👥 <b>В группах:</b> упомяните ${groupTag} или сделайте Reply на моё сообщение
 
-<b>Текущий режим:</b> ${currentMode}`
+<b>Текущий режим:</b> ${currentMode}
+👨‍💻 <i>Разработчик: @Mds_12_2 • /about</i>`
     : `<b>Salom, ${escapeHtml(firstName)}! 👋</b>
 
 🎓 <b>Xalqaro Ijtimoiy Innovatsiyalar Universiteti (IUSI)</b> — talabalar uchun aqlli AI yordamchi bot.
@@ -966,7 +969,8 @@ Dars jadvali (${GROUP_NAMES.length} ta guruh), bo'sh xonalar, ustozlar jadvali, 
 • 👤 <b>/profile</b> — Profil • ⚙️ <b>/settings</b> — Sozlamalar • 🌐 <b>/lang</b> — Til
 • 👥 <b>Guruhlarda:</b> ${groupTag} deb belgilang yoki xabarimga Reply qiling
 
-<b>Hozirgi rejim:</b> ${currentMode}`;
+<b>Hozirgi rejim:</b> ${currentMode}
+👨‍💻 <i>Ishlab chiquvchi: @Mds_12_2 • /about</i>`;
 
   const opts = { parse_mode: 'HTML' };
   if (!isGroupChat(msg)) opts.reply_markup = MAIN_KEYBOARDS[lang] || MAIN_KEYBOARDS.uz;
@@ -2849,6 +2853,37 @@ bot.onText(/^\/start(?:@\w+)?$/, (msg) => {
 bot.onText(/^\/help(?:@\w+)?$/, (msg) => {
   if (!checkAuthOrReject(msg)) return;
   sendWelcome(msg);
+});
+
+bot.onText(/^\/about(?:@\w+)?$/, (msg) => {
+  if (!checkAuthOrReject(msg)) return;
+  const chatId = msg.chat.id;
+  const lang = getLang(chatId);
+  const text = lang === 'ru'
+    ? `🎓 <b>My IUSI</b> — умный учебный помощник для студентов Международного университета социальных инноваций.\n\n` +
+      `Проект разработан для удобства студентов: расписание занятий, поиск свободных аудиторий и преподавателей, калькулятор GPA и ИИ-ассистент.\n\n` +
+      `👨‍💻 <b>Разработчик:</b> @Mds_12_2\n` +
+      `⚙️ <b>Технологии:</b> Node.js • Gemini AI • Telegram WebApps\n` +
+      `📩 <b>Предложения и вопросы:</b> @Mds_12_2`
+    : lang === 'uz_cyrl'
+      ? `🎓 <b>My IUSI</b> — Халқаро Ижтимоий Инновациялар Университети талабалари учун ақлли ўқув ёрдамчиси.\n\n` +
+        `Лойиҳа талабаларнинг ўқув жараёнини енгиллаштириш мақсадида ишлаб чиқилган: дарс жадвали, бўш хоналар, устозлар жадвали, GPA калькулятори ва AI ёрдамчи.\n\n` +
+        `👨‍💻 <b>Ишлаб чиқувчи:</b> @Mds_12_2\n` +
+        `⚙️ <b>Технологиялар:</b> Node.js • Gemini AI • Telegram WebApps\n` +
+        `📩 <b>Таклиф ва мурожаатлар:</b> @Mds_12_2`
+      : `🎓 <b>My IUSI</b> — Xalqaro Ijtimoiy Innovatsiyalar Universiteti talabalari uchun aqlli o‘quv yordamchisi.\n\n` +
+        `Loyiha talabalarning o‘quv jarayonini yengillashtirish maqsadida ishlab chiqilgan: dars jadvali, bo‘sh xonalar, ustozlar jadvali, GPA kalkulyatori va AI yordamchi.\n\n` +
+        `👨‍💻 <b>Ishlab chiquvchi:</b> @Mds_12_2\n` +
+        `⚙️ <b>Texnologiyalar:</b> Node.js • Gemini AI • Telegram WebApps\n` +
+        `📩 <b>Taklif va murojaatlar:</b> @Mds_12_2`;
+
+  const btnText = lang === 'ru' ? '📩 Написать разработчику' : (lang === 'uz_cyrl' ? '📩 Муаллифга ёзиш' : '📩 Muallifga yozish');
+  bot.sendMessage(chatId, text, {
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[{ text: btnText, url: 'https://t.me/Mds_12_2' }]]
+    }
+  });
 });
 
 bot.onText(/^\/(lang|til)(?:@\w+)?$/, (msg) => {
