@@ -35,17 +35,21 @@ const BOT_STARTED_AT = Date.now();
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_KEY || '';
 
+function getSupabaseHeaders(extra = {}) {
+  const h = { 'apikey': SUPABASE_KEY, ...extra };
+  if (SUPABASE_KEY.startsWith('eyJ')) h['Authorization'] = `Bearer ${SUPABASE_KEY}`;
+  return h;
+}
+
 async function supabaseUpsert(key, value) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return;
   try {
     await fetch(`${SUPABASE_URL}/rest/v1/bot_storage`, {
       method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
+      headers: getSupabaseHeaders({
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
-      },
+      }),
       body: JSON.stringify({ key, value, updated_at: new Date().toISOString() })
     });
   } catch (err) {
@@ -57,7 +61,7 @@ async function supabaseLoadAll() {
   if (!SUPABASE_URL || !SUPABASE_KEY) return;
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/bot_storage?select=key,value`, {
-      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+      headers: getSupabaseHeaders()
     });
     if (!res.ok) {
       console.warn('Supabase yuklash ogohlantirishi:', res.status);
