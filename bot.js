@@ -44,7 +44,7 @@ function getSupabaseHeaders(extra = {}) {
 async function supabaseUpsert(key, value) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return;
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/bot_storage`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bot_storage`, {
       method: 'POST',
       headers: getSupabaseHeaders({
         'Content-Type': 'application/json',
@@ -52,6 +52,10 @@ async function supabaseUpsert(key, value) {
       }),
       body: JSON.stringify({ key, value, updated_at: new Date().toISOString() })
     });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      console.warn(`Supabase saqlash ogohlantirishi (${key}):`, res.status, errTxt);
+    }
   } catch (err) {
     console.warn(`Supabase saqlash xatosi (${key}):`, err.message);
   }
@@ -64,7 +68,8 @@ async function supabaseLoadAll() {
       headers: getSupabaseHeaders()
     });
     if (!res.ok) {
-      console.warn('Supabase yuklash ogohlantirishi:', res.status);
+      const errTxt = await res.text().catch(() => '');
+      console.warn('Supabase yuklash ogohlantirishi:', res.status, errTxt);
       return;
     }
     const rows = await res.json();
