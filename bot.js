@@ -30,6 +30,71 @@ const USER_PROFILES_FILE = path.join(__dirname, 'user_profiles.json');
 const BOT_STATS_FILE = path.join(__dirname, 'bot_stats.json');
 const BLOCKED_USERS_FILE = path.join(__dirname, 'blocked_users.json');
 const BOT_STARTED_AT = Date.now();
+
+// ==================== SUPABASE BULUTLI BAZA (DOIMIY SAQLASH) ====================
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_KEY || '';
+
+async function supabaseUpsert(key, value) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/bot_storage`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates'
+      },
+      body: JSON.stringify({ key, value, updated_at: new Date().toISOString() })
+    });
+  } catch (err) {
+    console.warn(`Supabase saqlash xatosi (${key}):`, err.message);
+  }
+}
+
+async function supabaseLoadAll() {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bot_storage?select=key,value`, {
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+    });
+    if (!res.ok) {
+      console.warn('Supabase yuklash ogohlantirishi:', res.status);
+      return;
+    }
+    const rows = await res.json();
+    let loadedKeys = [];
+    for (const row of rows) {
+      if (row.key === 'user_schedules' && row.value && typeof row.value === 'object') {
+        userSchedulePrefs.clear();
+        for (const [k, v] of Object.entries(row.value)) userSchedulePrefs.set(k, v);
+        fs.writeFileSync(USER_SCHEDULES_FILE, JSON.stringify(row.value, null, 2), 'utf8');
+        loadedKeys.push('user_schedules');
+      } else if (row.key === 'user_profiles' && row.value && typeof row.value === 'object') {
+        userProfiles.clear();
+        for (const [k, v] of Object.entries(row.value)) userProfiles.set(k, v);
+        fs.writeFileSync(USER_PROFILES_FILE, JSON.stringify(row.value, null, 2), 'utf8');
+        loadedKeys.push('user_profiles');
+      } else if (row.key === 'blocked_users' && Array.isArray(row.value)) {
+        blockedUsers.clear();
+        for (const id of row.value) blockedUsers.add(String(id));
+        fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify(row.value, null, 2), 'utf8');
+        loadedKeys.push('blocked_users');
+      } else if (row.key === 'schedules' && row.value && typeof row.value === 'object' && Object.keys(row.value).length > 0) {
+        SCHEDULES = row.value;
+        GROUP_NAMES = Object.keys(SCHEDULES);
+        ALL_ROOMS = computeAllRooms(SCHEDULES);
+        TEACHERS_LIST = buildTeacherIndex();
+        fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(row.value, null, 2), 'utf8');
+        loadedKeys.push('schedules');
+      }
+    }
+    console.log(`☁️ Supabase bazasidan yuklandi: ${loadedKeys.length ? loadedKeys.join(', ') : 'bo‘sh (yangi)'}`);
+  } catch (err) {
+    console.warn('Supabase ulanish xatosi:', err.message);
+  }
+}
 const {
   getLang,
   hasSelectedLang,
@@ -274,6 +339,7 @@ function saveUserProfiles() {
   try {
     const obj = Object.fromEntries(userProfiles.entries());
     fs.writeFileSync(USER_PROFILES_FILE, JSON.stringify(obj, null, 2), 'utf8');
+    supabaseUpsert('user_profiles', obj);
   } catch (err) {
     console.warn("user_profiles.json saqlashda xato:", err.message);
   }
@@ -295,7 +361,9 @@ const blockedUsers = loadBlockedUsers();
 
 function saveBlockedUsers() {
   try {
-    fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify([...blockedUsers], null, 2), 'utf8');
+    const arr = [...blockedUsers];
+    fs.writeFileSync(BLOCKED_USERS_FILE, JSON.stringify(arr, null, 2), 'utf8');
+    supabaseUpsert('blocked_users', arr);
   } catch (err) {
     console.warn("blocked_users.json saqlashda xato:", err.message);
   }
@@ -1401,6 +1469,7 @@ function saveSchedulePrefs() {
   try {
     const obj = Object.fromEntries(userSchedulePrefs);
     fs.writeFileSync(USER_SCHEDULES_FILE, JSON.stringify(obj, null, 2), 'utf8');
+    supabaseUpsert('user_schedules', obj);
   } catch (err) {
     console.warn("user_schedules.json saqlashda xato:", err.message);
   }
@@ -2530,6 +2599,7 @@ function buildTeacherIndex() {
 }
 
 let TEACHERS_LIST = buildTeacherIndex();
+supabaseLoadAll();
 
 // ==================== ADMIN: JADVALNI JONLI YANGILASH ====================
 const EXCEL_DAY_MAP = {
@@ -2692,6 +2762,7 @@ function reloadSchedulesInMemory(newSchedulesObj) {
     fs.copyFileSync(SCHEDULES_FILE, SCHEDULES_BACKUP_FILE);
   }
   fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(newSchedulesObj, null, 2), 'utf8');
+  supabaseUpsert('schedules', newSchedulesObj);
 
   SCHEDULES = newSchedulesObj;
   GROUP_NAMES = Object.keys(SCHEDULES);
