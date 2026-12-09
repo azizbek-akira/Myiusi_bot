@@ -1525,7 +1525,7 @@ function getTomorrowDay(todayWeekday) {
   return idx === -1 ? 'Monday' : order[(idx + 1) % 7];
 }
 
-function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang = 'uz') {
+function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang = 'uz', showSaveHint = false) {
   const groupData = SCHEDULES[groupName];
   if (!groupData) return lang === 'ru' ? "⚠️ Группа не найдена." : "⚠️ Guruh topilmadi.";
 
@@ -1549,15 +1549,20 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang
     text += lang === 'ru'
       ? `🎉 В <b>${dayLabel}</b> пар нет (выходной / самостоятельный день).`
       : `🎉 <b>${dayLabel}</b> kuni darslar yo'q (dam olish / mustaqil kun).`;
-    return text;
+  } else {
+    lessons.forEach((item, i) => {
+      const typeTag = item.type ? ` <i>(${escapeHtml(item.type)})</i>` : '';
+      const roomLine = item.room ? `\n   🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(item.room)}</b>` : '';
+      const teacherLine = item.teacher ? `\n   👨‍🏫 ${lang === 'ru' ? 'Препод.' : 'Ustoz'}: ${escapeHtml(item.teacher)}` : '';
+      text += `${i + 1}. ⏰ <b>${escapeHtml(item.time)}</b>\n   📚 <b>${escapeHtml(item.subject)}</b>${typeTag}${teacherLine}${roomLine}\n\n`;
+    });
   }
 
-  lessons.forEach((item, i) => {
-    const typeTag = item.type ? ` <i>(${escapeHtml(item.type)})</i>` : '';
-    const roomLine = item.room ? `\n   🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(item.room)}</b>` : '';
-    const teacherLine = item.teacher ? `\n   👨‍🏫 ${lang === 'ru' ? 'Препод.' : 'Ustoz'}: ${escapeHtml(item.teacher)}` : '';
-    text += `${i + 1}. ⏰ <b>${escapeHtml(item.time)}</b>\n   📚 <b>${escapeHtml(item.subject)}</b>${typeTag}${teacherLine}${roomLine}\n\n`;
-  });
+  if (showSaveHint && !isMorningNotice) {
+    text += lang === 'ru'
+      ? `\n\n<i>💡 Если это ваша группа, нажмите <b>«📌 Сделать моей группой»</b> ниже, чтобы получать ежедневное расписание и напоминания.</i>`
+      : `\n\n<i>💡 Agar bu sizning guruhingiz bo‘lsa, kunlik jadval va eslatmalar kelishi uchun pastdagi <b>«📌 Mening guruhim sifatida saqlash»</b> tugmasini bosing.</i>`;
+  }
 
   return text.trim();
 }
@@ -3787,9 +3792,11 @@ bot.on('callback_query', async (query) => {
       const groupName = GROUP_NAMES[groupIdx];
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
+      const existing = userSchedulePrefs.get(String(chatId)) || {};
+      const showHint = existing.groupIdx !== groupIdx;
       await bot.answerCallbackQuery(query.id, { text: formatGroupDisplayName(groupName) });
       const { weekday } = getTashkentTimeInfo();
-      return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
+      return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang, showHint), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
@@ -3824,8 +3831,10 @@ bot.on('callback_query', async (query) => {
       const groupName = GROUP_NAMES[groupIdx];
       if (!groupName) return bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "Группа не найдена." : "Guruh topilmadi." });
 
+      const existing = userSchedulePrefs.get(String(chatId)) || {};
+      const showHint = existing.groupIdx !== groupIdx;
       await bot.answerCallbackQuery(query.id);
-      return bot.editMessageText(formatDayScheduleText(groupName, dayName, false, lang), {
+      return bot.editMessageText(formatDayScheduleText(groupName, dayName, false, lang, showHint), {
         chat_id: chatId,
         message_id: query.message.message_id,
         parse_mode: 'HTML',
