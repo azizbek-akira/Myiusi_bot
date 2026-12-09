@@ -794,32 +794,64 @@ async function downloadTelegramFile(fileId) {
 
 async function askGemini(contents, systemPrompt, extraGenConfig = {}) {
   let lastError = null;
+  const useSearch = extraGenConfig.responseMimeType !== 'application/json';
 
   for (const modelName of MODELS) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
     try {
-      const apiRes = await fetch(url, {
+      const reqBody = {
+        contents,
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 2048,
+          ...extraGenConfig
+        }
+      };
+      if (useSearch) reqBody.tools = [{ google_search: {} }];
+
+      let apiRes = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents,
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 2048,
-            ...extraGenConfig
-          }
-        })
+        body: JSON.stringify(reqBody)
       });
+      let data = await apiRes.json();
 
-      const data = await apiRes.json();
+      // Agar model google_search ni qo'llamasa, qidiruvsiz qayta urinamiz
+      if (!apiRes.ok && useSearch && apiRes.status === 400) {
+        delete reqBody.tools;
+        apiRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqBody)
+        });
+        data = await apiRes.json();
+      }
 
       if (apiRes.ok && data.candidates && data.candidates[0]?.content?.parts) {
-        const reply = data.candidates[0].content.parts
+        let reply = data.candidates[0].content.parts
           .filter((p) => !p.thought && typeof p.text === 'string')
           .map((p) => p.text)
           .join('\n')
           .trim();
+
+        const chunks = data.candidates[0]?.groundingMetadata?.groundingChunks;
+        if (reply && Array.isArray(chunks) && chunks.length > 0) {
+          const links = [];
+          const seen = new Set();
+          for (const ch of chunks) {
+            const uri = ch.web?.uri;
+            const title = ch.web?.title || uri;
+            if (uri && !seen.has(uri)) {
+              seen.add(uri);
+              links.push(`• [${title}](${uri})`);
+              if (links.length >= 3) break;
+            }
+          }
+          if (links.length > 0) {
+            reply += `\n\n🌐 **Manbalar:**\n${links.join('\n')}`;
+          }
+        }
 
         if (reply) {
           return { reply, modelName };
