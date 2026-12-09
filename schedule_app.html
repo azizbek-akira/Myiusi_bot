@@ -192,13 +192,25 @@
       return { weekday: m.weekday, hhmm: `${h}:${m.minute}` };
     }
 
+    function formatGroupName(g) {
+      return String(g || '')
+        .replace(/^26K-(\d)\b/i, '26-0$1')
+        .replace(/^26K-/i, '26-')
+        .replace(/YЮРИСПРУДЕНЦИЯ/g, 'ЮРИСПРУДЕНЦИЯ')
+        .trim();
+    }
+
     function filterGroups() {
       const q = document.getElementById('groupSearch').value.trim().toLowerCase();
       const sel = document.getElementById('groupSelect');
       const filtered = groupNames
-        .map((g, idx) => ({ g, idx }))
-        .filter(item => !q || item.g.toLowerCase().includes(q));
-      sel.innerHTML = filtered.map(item => `<option value="${item.idx}" ${item.idx === selectedGroupIdx ? 'selected' : ''}>${item.g}</option>`).join('');
+        .map((g, idx) => {
+          const disp = formatGroupName(g);
+          const isEve = isEveningGroup(g, schedulesData[g]);
+          return { g, disp, isEve, idx };
+        })
+        .filter(item => !q || item.g.toLowerCase().includes(q) || item.disp.toLowerCase().includes(q));
+      sel.innerHTML = filtered.map(item => `<option value="${item.idx}" ${item.idx === selectedGroupIdx ? 'selected' : ''}>${item.isEve ? '🌙 ' : '☀️ '}${item.disp}</option>`).join('');
       if (filtered.length > 0 && !filtered.some(x => x.idx === selectedGroupIdx)) {
         selectedGroupIdx = filtered[0].idx;
         renderLessons();

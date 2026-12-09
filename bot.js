@@ -85,17 +85,27 @@ function isAdmin(userId) {
 
 const bot = new TelegramBot(token, { polling: true });
 
+// Guruh chatlarida (chatId < 0) Telegram web_app tugmalarini taqiqlaydi (BUTTON_TYPE_INVALID)
+function sanitizeMarkupForChat(chatId, markup) {
+  if (!markup || Number(chatId) >= 0) return markup;
+  if (!Array.isArray(markup.inline_keyboard)) return markup;
+  const cleaned = markup.inline_keyboard
+    .map((row) => row.filter((btn) => !btn.web_app))
+    .filter((row) => row.length > 0);
+  return { ...markup, inline_keyboard: cleaned };
+}
+
 // O'zbek (Kirill) rejimi uchun chiqish xabarlari va tugmalarni avtomatik kirillchaga o'tkazish
 const _origSendMessage = bot.sendMessage.bind(bot);
 bot.sendMessage = (chatId, text, options = {}) => {
   const lang = getLang(chatId);
+  const cleanOpts = { ...options };
+  delete cleanOpts._skipAutoCyrl;
+  if (cleanOpts.reply_markup) cleanOpts.reply_markup = sanitizeMarkupForChat(chatId, cleanOpts.reply_markup);
   if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
-    const cleanOpts = { ...options };
     if (cleanOpts.reply_markup) cleanOpts.reply_markup = localizeMarkup(lang, cleanOpts.reply_markup);
     return _origSendMessage(chatId, localizeText(lang, text), cleanOpts);
   }
-  const cleanOpts = { ...options };
-  delete cleanOpts._skipAutoCyrl;
   return _origSendMessage(chatId, text, cleanOpts);
 };
 
@@ -103,13 +113,13 @@ const _origEditMessageText = bot.editMessageText.bind(bot);
 bot.editMessageText = (text, options = {}) => {
   const chatId = options.chat_id;
   const lang = chatId ? getLang(chatId) : 'uz';
+  const cleanOpts = { ...options };
+  delete cleanOpts._skipAutoCyrl;
+  if (cleanOpts.reply_markup) cleanOpts.reply_markup = sanitizeMarkupForChat(chatId, cleanOpts.reply_markup);
   if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
-    const cleanOpts = { ...options };
     if (cleanOpts.reply_markup) cleanOpts.reply_markup = localizeMarkup(lang, cleanOpts.reply_markup);
     return _origEditMessageText(localizeText(lang, text), cleanOpts);
   }
-  const cleanOpts = { ...options };
-  delete cleanOpts._skipAutoCyrl;
   return _origEditMessageText(text, cleanOpts);
 };
 
@@ -117,10 +127,11 @@ const _origEditMessageReplyMarkup = bot.editMessageReplyMarkup.bind(bot);
 bot.editMessageReplyMarkup = (replyMarkup, options = {}) => {
   const chatId = options.chat_id;
   const lang = chatId ? getLang(chatId) : 'uz';
+  let safeMarkup = sanitizeMarkupForChat(chatId, replyMarkup);
   if (lang === 'uz_cyrl' && !options._skipAutoCyrl) {
-    return _origEditMessageReplyMarkup(localizeMarkup(lang, replyMarkup), options);
+    safeMarkup = localizeMarkup(lang, safeMarkup);
   }
-  return _origEditMessageReplyMarkup(replyMarkup, options);
+  return _origEditMessageReplyMarkup(safeMarkup, options);
 };
 
 // Bot ma'lumotlari (guruhlarda @username ni aniqlash uchun)
@@ -192,14 +203,15 @@ const server = http.createServer((req, res) => {
     const { weekday, hhmm } = getTashkentTimeInfo();
     const defaultShift = hhmm >= '17:00' ? 'eve' : 'day';
     const shift = reqUrl.searchParams.get('shift') === 'day' ? 'day' : (reqUrl.searchParams.get('shift') === 'eve' ? 'eve' : defaultShift);
+    const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
     const { slot, status } = getActiveOrNextSlot(hhmm, shift);
     const busyObj = {};
-    if (WEEKDAYS.includes(weekday) && status === 'now') {
-      const bMap = getBusyRoomsMap(weekday, slot);
-      for (const [k, v] of bMap.entries()) busyObj[k] = v;
+    const bMap = getBusyRoomsMap(activeDay, slot);
+    for (const [k, v] of bMap.entries()) {
+      busyObj[k] = { ...v, group: formatGroupDisplayName(v.group) };
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ rooms: ROOMS_DB, busy: busyObj, slot: status === 'now' ? slot : 'IUSI', shift }));
+    return res.end(JSON.stringify({ rooms: ROOMS_DB, busy: busyObj, slot, status, shift, weekday: activeDay }));
   }
   if (reqPath === '/api/schedule') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -841,6 +853,8 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
   const allMuted = !morningOn && !beforeOn && !focusOn;
   const profile = userProfiles.get(String(userId));
 
+  const groupDisplayName = groupName ? formatGroupDisplayName(groupName) : null;
+  const dailyTimeLabel = groupName && isEveningGroup(groupName) ? '15:00' : '07:30';
   const langLabel = lang === 'ru'
     ? '🇷🇺 Русский язык'
     : (lang === 'uz_cyrl' ? '🇺🇿 Ўзбек тили (Кирилл)' : "🇺🇿 O'zbek tili (Lotin)");
@@ -848,15 +862,15 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
   const text = lang === 'ru'
     ? `⚙️ <b>Настройки</b>\n\n` +
       `🌐 <b>Язык:</b> ${langLabel}\n` +
-      `🎓 <b>Группа:</b> ${groupName ? `<code>${escapeHtml(groupName)}</code>` : '<i>Не выбрана</i>'}\n` +
-      `🔔 <b>07:30 Расписание:</b> ${morningOn ? '✅ Вкл' : '❌ Выкл'}\n` +
+      `🎓 <b>Группа:</b> ${groupDisplayName ? `<code>${escapeHtml(groupDisplayName)}</code>` : '<i>Не выбрана</i>'}\n` +
+      `🔔 <b>${dailyTimeLabel} Расписание:</b> ${morningOn ? '✅ Вкл' : '❌ Выкл'}\n` +
       `⏰ <b>За 10 мин до пары:</b> ${beforeOn ? '✅ Вкл' : '❌ Выкл'}\n` +
       `🍅 <b>Уведомления Помодоро:</b> ${focusOn ? '✅ Вкл' : '❌ Выкл'}\n` +
       `👤 <b>Личный профиль:</b> ${profile ? `<i>${escapeHtml(profile)}</i>` : '<i>Не задан</i>'}`
     : `⚙️ <b>Sozlamalar</b>\n\n` +
       `🌐 <b>Til:</b> ${langLabel}\n` +
-      `🎓 <b>Guruh:</b> ${groupName ? `<code>${escapeHtml(groupName)}</code>` : '<i>Tanlanmagan</i>'}\n` +
-      `🔔 <b>07:30 Kunlik jadval:</b> ${morningOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
+      `🎓 <b>Guruh:</b> ${groupDisplayName ? `<code>${escapeHtml(groupDisplayName)}</code>` : '<i>Tanlanmagan</i>'}\n` +
+      `🔔 <b>${dailyTimeLabel} Kunlik jadval:</b> ${morningOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
       `⏰ <b>Darsdan 10 daq oldin:</b> ${beforeOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
       `🍅 <b>Fokus taymer xabarlari:</b> ${focusOn ? '✅ Yoqilgan' : '❌ O‘chirilgan'}\n` +
       `👤 <b>Shaxsiy profil:</b> ${profile ? `<i>${escapeHtml(profile)}</i>` : '<i>Kiritilmagan</i>'}`;
@@ -864,7 +878,7 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
   const keyboard = [
     [{ text: lang === 'ru' ? '🌐 Сменить язык (Узб / Рус)' : '🌐 Tilni tanlash (Lotin / Кирилл / Рус)', callback_data: 'cfg:lang' }],
     [
-      { text: `${morningOn ? '🔔' : '🔕'} 07:30: ${morningOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:morning' },
+      { text: `${morningOn ? '🔔' : '🔕'} ${dailyTimeLabel}: ${morningOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:morning' },
       { text: `${beforeOn ? '⏰' : '⏱'} 10 daq: ${beforeOn ? '✅' : '❌'}`, callback_data: 'cfg:notif:before' }
     ],
     [
@@ -878,7 +892,7 @@ function sendSettingsMenu(chatId, userId, editMessageId = null) {
     ],
     [
       { text: lang === 'ru' ? '✏️ Редактировать профиль' : '✏️ Profilni tahrirlash', callback_data: 'cfg:profile_edit' },
-      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'sch:cats' }
+      { text: lang === 'ru' ? '🎓 Выбрать группу' : '🎓 Guruhni tanlash', callback_data: 'sch:shifts' }
     ]
   ];
 
@@ -1332,7 +1346,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const SCHEDULE_CATEGORIES = [
   { key: 'yuris', label: '⚖️ Yurisprudensiya', labelRu: '⚖️ Юриспруденция', match: /yuris|юрисп/i },
   { key: 'iqt', label: '📊 Iqtisodiyot & Turizm', labelRu: '📊 Экономика и Туризм', match: /iqtisod|эконом|turizm|туризм/i },
-  { key: 'it', label: '💻 IT & Kiberxavfsizlik', labelRu: '💻 IT и Кибербезопасность', match: /axborot|sun'iy|кибер|искусств/i },
+  { key: 'it', label: '💻 IT & Kiberxavfsizlik', labelRu: '💻 IT и Кибербезопасность', match: /axborot|sun['‘’`]?iy|кибер|искусств/i },
   { key: 'arx', label: '🏛 Arxitektura', labelRu: '🏛 Архитектура', match: /arxitekt|архитект/i },
   { key: 'lang', label: '🌐 Tillar (EN/AR/ZH/RU)', labelRu: '🌐 Языки (EN/AR/ZH/RU)', match: /english|arab|xitoy|русск/i },
   { key: 'other', label: '📰 Jurnalistika & Pedagogika', labelRu: '📰 Журналистика и Педагогика', match: /jurnalist|boshlang/i }
@@ -1354,7 +1368,7 @@ function formatGroupDisplayName(groupName) {
   return String(groupName || '')
     .replace(/^26K-(\d)\b/i, '26-0$1')
     .replace(/^26K-/i, '26-')
-    .replace(/\bYЮРИСПРУДЕНЦИЯ\b/g, 'ЮРИСПРУДЕНЦИЯ')
+    .replace(/YЮРИСПРУДЕНЦИЯ/g, 'ЮРИСПРУДЕНЦИЯ')
     .trim();
 }
 
@@ -1432,7 +1446,9 @@ function formatDayScheduleText(groupName, dayName, isMorningNotice = false, lang
     ? (lang === 'ru' ? '🌙 <i>Вечернее обучение</i>' : "🌙 <i>Kechki ta'lim</i>")
     : (lang === 'ru' ? '☀️ <i>Дневное обучение</i>' : "☀️ <i>Kunduzgi ta'lim</i>");
   const headerPrefix = isMorningNotice
-    ? (lang === 'ru' ? `🌅 <b>Доброе утро! Ваше расписание на сегодня</b>` : `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`)
+    ? (isEve
+        ? (lang === 'ru' ? `🌙 <b>Добрый день! Ваше вечернее расписание на сегодня</b>` : `🌙 <b>Xayrli kun! Bugungi kechki dars jadvalingiz</b>`)
+        : (lang === 'ru' ? `🌅 <b>Доброе утро! Ваше расписание на сегодня</b>` : `🌅 <b>Xayrli tong! Bugungi dars jadvalingiz</b>`))
     : (lang === 'ru' ? `📅 <b>Расписание занятий</b>` : `📅 <b>Dars jadvali</b>`);
 
   let text = lang === 'ru'
@@ -1460,6 +1476,7 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
   const lang = getLang(chatId);
   const pref = userSchedulePrefs.get(String(chatId)) || {};
   const isMyGroup = pref.groupIdx === groupIdx;
+  const dailyTimeLabel = isEveningGroup(GROUP_NAMES[groupIdx]) ? '15:00' : '07:30';
   const notifyOn = pref.notify !== false;
   const beforeOn = pref.beforeLesson === true;
   const { weekday } = getTashkentTimeInfo();
@@ -1481,8 +1498,8 @@ function buildScheduleKeyboard(chatId, groupIdx, activeDay) {
       [
         {
           text: lang === 'ru'
-            ? (notifyOn ? '🔔 07:30 Расписание: Вкл' : '🔕 07:30 Расписание: Выкл')
-            : (notifyOn ? '🔔 07:30 Jadval: Yoqilgan' : "🔕 07:30 Jadval: O'chirilgan"),
+            ? (notifyOn ? `🔔 ${dailyTimeLabel} Расписание: Вкл` : `🔕 ${dailyTimeLabel} Расписание: Выкл`)
+            : (notifyOn ? `🔔 ${dailyTimeLabel} Jadval: Yoqilgan` : `🔕 ${dailyTimeLabel} Jadval: O'chirilgan`),
           callback_data: `sch:n:${groupIdx}`
         }
       ],
@@ -1593,14 +1610,19 @@ function handleScheduleCommand(msg, queryArg = '') {
   if (search) {
     const matches = [];
     GROUP_NAMES.forEach((name, idx) => {
-      if (name.toLowerCase().includes(search)) matches.push({ name, idx });
+      const displayName = formatGroupDisplayName(name);
+      if (name.toLowerCase().includes(search) || displayName.toLowerCase().includes(search)) {
+        matches.push({ name, displayName, idx, isEve: isEveningGroup(name) });
+      }
     });
 
     if (matches.length === 1) {
       const idx = matches[0].idx;
       const existing = userSchedulePrefs.get(String(chatId)) || {};
-      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: idx, notify: existing.notify !== false });
-      saveSchedulePrefs();
+      if (existing.groupIdx === undefined) {
+        userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: idx, notify: existing.notify !== false });
+        saveSchedulePrefs();
+      }
 
       const { weekday } = getTashkentTimeInfo();
       return bot.sendMessage(chatId, formatDayScheduleText(GROUP_NAMES[idx], weekday, false, lang), {
@@ -1611,7 +1633,7 @@ function handleScheduleCommand(msg, queryArg = '') {
 
     if (matches.length > 1) {
       const rows = matches.slice(0, 12).map((m) => ([{
-        text: m.name,
+        text: `${m.isEve ? '🌙' : '☀️'} ${m.displayName}`,
         callback_data: `sch:g:${m.idx}`
       }]));
       return bot.sendMessage(
@@ -1628,7 +1650,7 @@ function handleScheduleCommand(msg, queryArg = '') {
         : `⚠️ "${escapeHtml(queryArg)}" bo'yicha guruh topilmadi. Ro'yxatdan tanlang:`,
       {
         parse_mode: 'HTML',
-        reply_markup: buildCategoryKeyboard(lang)
+        reply_markup: buildShiftKeyboard(lang)
       }
     );
   }
@@ -1738,12 +1760,13 @@ setInterval(async () => {
 
         const roomText = lesson.room ? `\n🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(lesson.room)}</b>` : '';
         const teacherText = lesson.teacher ? `\n👨‍🏫 ${lang === 'ru' ? 'Препод.' : 'Ustoz'}: ${escapeHtml(lesson.teacher)}` : '';
+        const displayGroup = formatGroupDisplayName(groupName);
         const msgText = lang === 'ru'
-          ? `⏰ <b>Пара через 10 минут!</b> (<code>${escapeHtml(groupName)}</code>)\n\n` +
+          ? `⏰ <b>Пара через 10 минут!</b> (<code>${escapeHtml(displayGroup)}</code>)\n\n` +
             `📚 <b>${escapeHtml(lesson.subject)}</b>` +
             `${teacherText}${roomText}\n` +
             `🕒 Время: <b>${escapeHtml(lesson.time)}</b>`
-          : `⏰ <b>10 daqiqadan keyin dars!</b> (<code>${escapeHtml(groupName)}</code>)\n\n` +
+          : `⏰ <b>10 daqiqadan keyin dars!</b> (<code>${escapeHtml(displayGroup)}</code>)\n\n` +
             `📚 <b>${escapeHtml(lesson.subject)}</b>` +
             `${teacherText}${roomText}\n` +
             `🕒 Vaqt: <b>${escapeHtml(lesson.time)}</b>`;
@@ -1785,7 +1808,7 @@ function checkRateLimit(userId, chatId) {
 
 // ==================== BO'SH XONALAR MODULI (/xona) ====================
 const DAY_TIME_SLOTS = ['10:00-11:20', '11:30-12:50', '13:30-14:50', '15:00-16:20'];
-const EVE_TIME_SLOTS = ['18:00-19:10', '19:20-20:30', '20:40-21:50'];
+const EVE_TIME_SLOTS = ['18:00-19:10', '19:20-20:30'];
 const TIME_SLOTS = [...DAY_TIME_SLOTS, ...EVE_TIME_SLOTS];
 
 function getSlotsForShift(shift = 'day') {
@@ -1827,16 +1850,17 @@ function computeAllRooms(schedulesObj) {
 }
 let ALL_ROOMS = computeAllRooms(SCHEDULES);
 
-function getActiveOrNextSlot(hhmm) {
-  for (const slot of TIME_SLOTS) {
+function getActiveOrNextSlot(hhmm, shift = null) {
+  const slots = shift ? getSlotsForShift(shift) : TIME_SLOTS;
+  for (const slot of slots) {
     const [start, end] = slot.split('-');
     if (hhmm >= start && hhmm <= end) return { slot, status: 'now' };
   }
-  for (const slot of TIME_SLOTS) {
+  for (const slot of slots) {
     const [start] = slot.split('-');
     if (hhmm < start) return { slot, status: 'next' };
   }
-  return { slot: TIME_SLOTS[0], status: 'after' };
+  return { slot: slots[0], status: 'after' };
 }
 
 function getBusyRoomsMap(dayName, slot) {
@@ -1898,12 +1922,12 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
     ? (lang === 'ru'
         ? `${floorFilter}-й этаж (${floorDescMap[floorFilter] || 'Учебные аудитории'})`
         : `${floorFilter}-qavat (${floorDescMap[floorFilter] || 'Dars xonalari'})`)
-    : (lang === 'ru' ? 'Все этажи (1–5)' : 'Barcha qavatlar (1–5)');
+    : (lang === 'ru' ? 'Все этажи (-1–5)' : 'Barcha qavatlar (-1–5)');
 
   if (viewMode === 'busy') {
     const busyRooms = ALL_ROOMS.filter((r) => {
       if (!busy.has(r)) return false;
-      if (floorFilter) return Math.floor(Number(r) / 100) === floorFilter;
+      if (floorFilter) return getRoomFloor(r) === floorFilter;
       return true;
     });
 
@@ -1917,7 +1941,7 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
     } else {
       for (const r of busyRooms) {
         const info = busy.get(r);
-        text += `• <code>${r}</code> — <b>${escapeHtml(info.group)}</b> <i>(${escapeHtml(info.subject)})</i>\n`;
+        text += `• <code>${r}</code> — <b>${escapeHtml(formatGroupDisplayName(info.group))}</b> <i>(${escapeHtml(info.subject)})</i>\n`;
       }
     }
     text += lang === 'ru'
@@ -1928,7 +1952,7 @@ function formatRoomsText(dayName, slotIdx, floorFilter = null, viewMode = 'free'
 
   const freeRooms = ALL_ROOMS.filter((r) => {
     if (busy.has(r)) return false;
-    if (floorFilter) return Math.floor(Number(r) / 100) === floorFilter;
+    if (floorFilter) return getRoomFloor(r) === floorFilter;
     return true;
   });
 
@@ -2057,11 +2081,11 @@ function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
     if (status === 'now') {
       if (lang === 'ru') {
         text += nowEntry?.info
-          ? `🔴 <b>Сейчас (${curSlot}) ЗАНЯТА:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
+          ? `🔴 <b>Сейчас (${curSlot}) ЗАНЯТА:</b> ${escapeHtml(formatGroupDisplayName(nowEntry.info.group))} — ${escapeHtml(nowEntry.info.subject)}\n\n`
           : `🟢 <b>Сейчас (${curSlot}) СВОБОДНА!</b>\n\n`;
       } else {
         text += nowEntry?.info
-          ? `🔴 <b>Hozir (${curSlot}) BAND:</b> ${escapeHtml(nowEntry.info.group)} — ${escapeHtml(nowEntry.info.subject)}\n\n`
+          ? `🔴 <b>Hozir (${curSlot}) BAND:</b> ${escapeHtml(formatGroupDisplayName(nowEntry.info.group))} — ${escapeHtml(nowEntry.info.subject)}\n\n`
           : `🟢 <b>Hozir (${curSlot}) BO'SH!</b>\n\n`;
       }
     }
@@ -2069,7 +2093,7 @@ function formatSingleRoomInfo(roomNum, dayName, lang = 'uz') {
     for (const item of daySchedule) {
       if (item.info) {
         const t = item.info.teacher ? ` — ${escapeHtml(item.info.teacher)}` : '';
-        text += `🔴 ${item.time}: <b>${escapeHtml(item.info.group)}</b> (${escapeHtml(item.info.subject)}${t})\n`;
+        text += `🔴 ${item.time}: <b>${escapeHtml(formatGroupDisplayName(item.info.group))}</b> (${escapeHtml(item.info.subject)}${t})\n`;
       } else {
         text += `🟢 ${item.time}: <i>${lang === 'ru' ? 'Свободна' : "Bo'sh"}</i>\n`;
       }
@@ -2133,7 +2157,7 @@ function handleRoomCommand(msg, argText = '') {
   const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
   const shift = hhmm >= '17:00' ? 'eve' : 'day';
   const slots = getSlotsForShift(shift);
-  const { slot } = getActiveOrNextSlot(hhmm);
+  const { slot } = getActiveOrNextSlot(hhmm, shift);
   const slotIdx = Math.max(0, slots.indexOf(slot));
 
   if (arg) {
@@ -2689,8 +2713,8 @@ function formatTeacherScheduleText(teacherIdx, dayName = 'ALL', lang = 'uz') {
         ? (lang === 'ru' ? ` — <b>ауд. ${escapeHtml(currentLesson.room)}</b>` : ` — <b>${escapeHtml(currentLesson.room)}-xona</b>`)
         : '';
       text += lang === 'ru'
-        ? `🟢 <i>Сейчас на паре:</i> ${escapeHtml(currentLesson.group)}${roomPart} (${escapeHtml(currentLesson.time)})\n`
-        : `🟢 <i>Hozir darsda:</i> ${escapeHtml(currentLesson.group)}${roomPart} (${escapeHtml(currentLesson.time)})\n`;
+        ? `🟢 <i>Сейчас на паре:</i> ${escapeHtml(formatGroupDisplayName(currentLesson.group))}${roomPart} (${escapeHtml(currentLesson.time)})\n`
+        : `🟢 <i>Hozir darsda:</i> ${escapeHtml(formatGroupDisplayName(currentLesson.group))}${roomPart} (${escapeHtml(currentLesson.time)})\n`;
     } else {
       text += lang === 'ru'
         ? `⚪️ <i>Сейчас пары нет</i>\n`
@@ -2710,7 +2734,7 @@ function formatTeacherScheduleText(teacherIdx, dayName = 'ALL', lang = 'uz') {
       text += `📅 <b>${dayLabelsMap[d]}</b>:\n`;
       for (const l of list) {
         const roomTag = l.room ? ` | 🚪 <b>${escapeHtml(l.room)}</b>` : '';
-        text += `  • ⏰ <code>${escapeHtml(l.time)}</code> — <b>${escapeHtml(l.group)}</b>${roomTag}\n    📚 ${escapeHtml(l.subject)}\n`;
+        text += `  • ⏰ <code>${escapeHtml(l.time)}</code> — <b>${escapeHtml(formatGroupDisplayName(l.group))}</b>${roomTag}\n    📚 ${escapeHtml(l.subject)}\n`;
       }
       text += '\n';
     }
@@ -2729,7 +2753,7 @@ function formatTeacherScheduleText(teacherIdx, dayName = 'ALL', lang = 'uz') {
     list.forEach((l, i) => {
       const roomLine = l.room ? `\n   🚪 ${lang === 'ru' ? 'Аудитория' : 'Xona'}: <b>${escapeHtml(l.room)}</b>` : '';
       const typeTag = l.type ? ` <i>(${escapeHtml(l.type)})</i>` : '';
-      text += `${i + 1}. ⏰ <b>${escapeHtml(l.time)}</b> — 👥 <code>${escapeHtml(l.group)}</code>\n   📚 ${escapeHtml(l.subject)}${typeTag}${roomLine}\n\n`;
+      text += `${i + 1}. ⏰ <b>${escapeHtml(l.time)}</b> — 👥 <code>${escapeHtml(formatGroupDisplayName(l.group))}</code>\n   📚 ${escapeHtml(l.subject)}${typeTag}${roomLine}\n\n`;
     });
   }
   return text.trim();
@@ -3558,7 +3582,7 @@ bot.on('callback_query', async (query) => {
         saveSchedulePrefs();
       }
 
-      await bot.answerCallbackQuery(query.id, { text: groupName });
+      await bot.answerCallbackQuery(query.id, { text: formatGroupDisplayName(groupName) });
       const { weekday } = getTashkentTimeInfo();
       return bot.editMessageText(formatDayScheduleText(groupName, weekday, false, lang), {
         chat_id: chatId,
@@ -3577,8 +3601,9 @@ bot.on('callback_query', async (query) => {
       userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: existing.notify !== false });
       saveSchedulePrefs();
 
+      const displayGroup = formatGroupDisplayName(groupName);
       await bot.answerCallbackQuery(query.id, {
-        text: lang === 'ru' ? `✅ Основная группа сохранена: ${groupName}` : `✅ Asosiy guruh saqlandi: ${groupName}`,
+        text: lang === 'ru' ? `✅ Основная группа сохранена: ${displayGroup}` : `✅ Asosiy guruh saqlandi: ${displayGroup}`,
         show_alert: false
       });
       const { weekday } = getTashkentTimeInfo();
@@ -3609,14 +3634,16 @@ bot.on('callback_query', async (query) => {
       if (!groupName) return bot.answerCallbackQuery(query.id);
 
       const existing = userSchedulePrefs.get(String(chatId)) || { groupIdx, notify: true };
+      const targetGroupIdx = existing.groupIdx !== undefined ? existing.groupIdx : groupIdx;
       const nextNotify = existing.notify === false;
-      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, notify: nextNotify });
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: targetGroupIdx, notify: nextNotify });
       saveSchedulePrefs();
 
+      const timeLbl = isEveningGroup(GROUP_NAMES[targetGroupIdx]) ? '15:00' : '07:30';
       await bot.answerCallbackQuery(query.id, {
         text: lang === 'ru'
-          ? (nextNotify ? "🔔 Утреннее расписание (07:30) включено!" : "🔕 Утреннее расписание (07:30) выключено.")
-          : (nextNotify ? "🔔 07:30 eslatma yoqildi!" : "🔕 07:30 eslatma o'chirildi.")
+          ? (nextNotify ? `🔔 Ежедневное расписание (${timeLbl}) включено!` : `🔕 Ежедневное расписание (${timeLbl}) выключено.`)
+          : (nextNotify ? `🔔 ${timeLbl} eslatma yoqildi!` : `🔕 ${timeLbl} eslatma o'chirildi.`)
       });
       const { weekday } = getTashkentTimeInfo();
       return bot.editMessageReplyMarkup(buildScheduleKeyboard(chatId, groupIdx, weekday), {
@@ -3631,8 +3658,9 @@ bot.on('callback_query', async (query) => {
       if (!groupName) return bot.answerCallbackQuery(query.id);
 
       const existing = userSchedulePrefs.get(String(chatId)) || { groupIdx, notify: true, beforeLesson: false };
+      const targetGroupIdx = existing.groupIdx !== undefined ? existing.groupIdx : groupIdx;
       const nextBefore = existing.beforeLesson !== true;
-      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx, beforeLesson: nextBefore });
+      userSchedulePrefs.set(String(chatId), { ...existing, groupIdx: targetGroupIdx, beforeLesson: nextBefore });
       saveSchedulePrefs();
 
       await bot.answerCallbackQuery(query.id, {
@@ -3702,8 +3730,10 @@ bot.on('callback_query', async (query) => {
     const blockKey = data.split(':')[1];
     const { weekday, hhmm } = getTashkentTimeInfo();
     const activeDay = WEEKDAYS.includes(weekday) ? weekday : 'Monday';
-    const { slot } = getActiveOrNextSlot(hhmm);
-    const slotIdx = Math.max(0, TIME_SLOTS.indexOf(slot));
+    const shift = hhmm >= '17:00' ? 'eve' : 'day';
+    const slots = getSlotsForShift(shift);
+    const { slot } = getActiveOrNextSlot(hhmm, shift);
+    const slotIdx = Math.max(0, slots.indexOf(slot));
     await bot.answerCallbackQuery(query.id);
     return bot.editMessageText(formatRoomBlockText(blockKey, lang), {
       chat_id: chatId,
@@ -3712,7 +3742,7 @@ bot.on('callback_query', async (query) => {
       reply_markup: {
         inline_keyboard: [[{
           text: lang === 'ru' ? '⬅️ Назад к аудиториям' : '⬅️ Xonalarga qaytish',
-          callback_data: `rm:${activeDay}:${slotIdx}:0:free`
+          callback_data: `rm:${activeDay}:${slotIdx}:0:free:${shift}`
         }]]
       }
     }).catch(() => {});
@@ -3956,12 +3986,13 @@ bot.on('message', async (msg) => {
       if (!groupName || !SCHEDULES[groupName]) {
         return handleScheduleCommand(msg, '');
       }
+      const displayGroup = formatGroupDisplayName(groupName);
       const { weekday, hhmm } = getTashkentTimeInfo();
       const dayLessons = (SCHEDULES[groupName][weekday] || []).slice().sort((a, b) => (a.time || '').localeCompare(b.time || ''));
       if (!WEEKDAYS.includes(weekday) || dayLessons.length === 0) {
         const emptyTxt = lang === 'ru'
-          ? `🎓 <b>${escapeHtml(groupName)}</b>\n\n🎉 Сегодня занятий нет!`
-          : `🎓 <b>${escapeHtml(groupName)}</b>\n\n🎉 Bugun darslar yo‘q!`;
+          ? `🎓 <b>${escapeHtml(displayGroup)}</b>\n\n🎉 Сегодня занятий нет!`
+          : `🎓 <b>${escapeHtml(displayGroup)}</b>\n\n🎉 Bugun darslar yo‘q!`;
         return bot.sendMessage(chatId, emptyTxt, { parse_mode: 'HTML' });
       }
       let current = null;
@@ -3973,7 +4004,7 @@ bot.on('message', async (msg) => {
           else if (!next && hhmm < parts[0]) next = l;
         }
       }
-      let out = `🎓 <b>${escapeHtml(groupName)}</b> • 🗓 <b>${DAY_LABELS[lang]?.[weekday] || weekday}</b> (🕒 ${hhmm})\n\n`;
+      let out = `🎓 <b>${escapeHtml(displayGroup)}</b> • 🗓 <b>${DAY_LABELS[lang]?.[weekday] || weekday}</b> (🕒 ${hhmm})\n\n`;
       if (current) {
         out += lang === 'ru'
           ? `🟢 <b>Сейчас идёт:</b>\n⏰ ${current.time} — <b>${escapeHtml(current.subject)}</b>\n🚪 Аудитория: <b>${escapeHtml(current.room || '-')}</b>\n\n`

@@ -125,8 +125,8 @@ function toUzbekCyrillicHtml(input) {
     ) {
       return tok;
     }
-    // Katta harfli qisqartmalar (PDF, TXT, GPA, AI, QR, HTML, EN, AR, ZH, RU, IT) ni saqlaymiz
-    if (/^(PDF|TXT|GPA|AI|QR|HTML|EN|AR|ZH|RU|IT|Word|Telegram|Gemini|Google|Wikipedia|Pomodoro|Flashcard|Quiz|Library|clear|stop)$/i.test(tok)) {
+    // Katta harfli qisqartmalar va brend nomlarini (PDF, TXT, GPA, AI, IUSI, Node, WebApps...) saqlaymiz
+    if (/^(PDF|TXT|GPA|AI|QR|HTML|EN|AR|ZH|RU|IT|IUSI|My|Node|js|WebApps|Word|Telegram|Gemini|Google|Wikipedia|Pomodoro|Flashcard|Quiz|Library|clear|stop)$/i.test(tok)) {
       return tok;
     }
     return latinWordToCyrillic(tok);
