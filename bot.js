@@ -3285,12 +3285,18 @@ function formatStatsDashboard(lang = 'uz') {
   const langCounts = getLangStats();
   let morningOnCount = 0;
   let beforeOnCount = 0;
+  let dayUsersCount = 0;
+  let eveUsersCount = 0;
   const groupCounts = {};
   for (const pref of userSchedulePrefs.values()) {
     if (pref.notify !== false) morningOnCount += 1;
     if (pref.beforeLesson === true) beforeOnCount += 1;
     const gName = Number.isInteger(pref.groupIdx) ? GROUP_NAMES[pref.groupIdx] : null;
-    if (gName) groupCounts[gName] = (groupCounts[gName] || 0) + 1;
+    if (gName) {
+      groupCounts[gName] = (groupCounts[gName] || 0) + 1;
+      if (isEveningGroup(gName)) eveUsersCount += 1;
+      else dayUsersCount += 1;
+    }
   }
 
   const topCommands = Object.entries(botStats.commands || {})
@@ -3302,7 +3308,7 @@ function formatStatsDashboard(lang = 'uz') {
   const topGroups = Object.entries(groupCounts)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([g, c]) => `  • ${escapeHtml(g)}: <b>${c}</b>`)
+    .map(([g, c]) => `  • ${escapeHtml(formatGroupDisplayName(g))}: <b>${c}</b>`)
     .join('\n') || (lang === 'ru' ? '  <i>Группы ещё не выбраны</i>' : '  <i>Hali guruh tanlanmagan</i>');
 
   const uptimeStr = formatUptime(Date.now() - BOT_STARTED_AT, lang);
@@ -3310,11 +3316,11 @@ function formatStatsDashboard(lang = 'uz') {
   if (lang === 'ru') {
     return `📊 <b>Панель статистики и управления</b>\n\n` +
       `👥 <b>Пользователи:</b>\n` +
-      `  • Всего в базе: <b>${totalUsers}</b>\n` +
+      `  • Всего в базе: <b>${totalUsers}</b> (☀️ ${dayUsersCount} | 🌙 ${eveUsersCount})\n` +
       `  • Активных сегодня (${dateStr}): <b>${activeToday}</b>\n` +
       `  • Действий сегодня / всего: <b>${todayActions}</b> / <b>${botStats.totalActions}</b>\n\n` +
       `🌐 <b>Языки:</b> 🇺🇿 Латиница: <b>${langCounts.uz}</b> | 🇺🇿 Кирилл: <b>${langCounts.uz_cyrl}</b> | 🇷🇺 Рус: <b>${langCounts.ru}</b>\n` +
-      `🔔 <b>Уведомления:</b> 07:30: <b>${morningOnCount}</b> | За 10 мин: <b>${beforeOnCount}</b>\n` +
+      `🔔 <b>Уведомления:</b> Ежедн.: <b>${morningOnCount}</b> | За 10 мин: <b>${beforeOnCount}</b>\n` +
       `⏱ <b>Аптайм:</b> ${uptimeStr} | 🎓 Групп в расп.: <b>${GROUP_NAMES.length}</b>\n\n` +
       `🔥 <b>Топ функций:</b>\n${topCommands}\n\n` +
       `🏫 <b>Топ групп:</b>\n${topGroups}`;
@@ -3322,11 +3328,11 @@ function formatStatsDashboard(lang = 'uz') {
 
   return `📊 <b>Statistika va boshqaruv paneli</b>\n\n` +
     `👥 <b>Foydalanuvchilar:</b>\n` +
-    `  • Jami bazada: <b>${totalUsers} nafar</b>\n` +
+    `  • Jami bazada: <b>${totalUsers} nafar</b> (☀️ ${dayUsersCount} | 🌙 ${eveUsersCount})\n` +
     `  • Bugun faol (${dateStr}): <b>${activeToday} nafar</b>\n` +
     `  • Bugungi / jami amallar: <b>${todayActions}</b> / <b>${botStats.totalActions}</b>\n\n` +
     `🌐 <b>Tillar:</b> 🇺🇿 Lotin: <b>${langCounts.uz}</b> | 🇺🇿 Кирилл: <b>${langCounts.uz_cyrl}</b> | 🇷🇺 Рус: <b>${langCounts.ru}</b>\n` +
-    `🔔 <b>Eslatmalar:</b> 07:30: <b>${morningOnCount}</b> | 10 daq: <b>${beforeOnCount}</b>\n` +
+    `🔔 <b>Eslatmalar:</b> Kunlik: <b>${morningOnCount}</b> | 10 daq: <b>${beforeOnCount}</b>\n` +
     `⏱ <b>Ish vaqti:</b> ${uptimeStr} | 🎓 Bazadagi guruhlar: <b>${GROUP_NAMES.length}</b>\n\n` +
     `🔥 <b>Eng ko'p ishlatilgan funksiyalar:</b>\n${topCommands}\n\n` +
     `🏫 <b>Faol guruhlar (Top-5):</b>\n${topGroups}`;
@@ -3337,7 +3343,7 @@ function buildStatsKeyboard(lang = 'uz') {
     inline_keyboard: [
       [
         { text: lang === 'ru' ? '🔄 Обновить' : '🔄 Yangilash', callback_data: 'stat:refresh' },
-        { text: lang === 'ru' ? '👥 Топ активных' : '👥 Faol talabalar', callback_data: 'stat:users' }
+        { text: lang === 'ru' ? '👥 Все студенты' : '👥 Barcha talabalar', callback_data: 'stat:users:0' }
       ],
       [
         { text: lang === 'ru' ? '🏫 По группам' : "🏫 Guruhlar bo'yicha", callback_data: 'stat:groups' },
@@ -3358,28 +3364,48 @@ function formatGroupStatsText(lang = 'uz') {
     if (gName) counts[gName] = (counts[gName] || 0) + 1;
   }
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  const lines = sorted.map(([g, c], i) => `${i + 1}. <b>${escapeHtml(g)}</b> — ${c}`).join('\n');
+  const lines = sorted.map(([g, c], i) => `${i + 1}. <b>${escapeHtml(formatGroupDisplayName(g))}</b> — ${c}`).join('\n');
   const title = lang === 'ru' ? '🏫 <b>Студенты по группам:</b>' : '🏫 <b>Guruhlar kesimida talabalar:</b>';
   const empty = lang === 'ru' ? 'Пока никто не выбрал группу.' : 'Hali hech kim guruh tanlamagan.';
   return `${title}\n\n${lines || empty}`;
 }
 
-function formatTopUsersView(lang = 'uz') {
-  const entries = Object.entries(botStats.users || {})
-    .sort((a, b) => (b[1].actions || 0) - (a[1].actions || 0))
-    .slice(0, 12);
+function formatTopUsersView(lang = 'uz', page = 0) {
+  const PAGE_SIZE = 10;
+  const allEntries = Object.entries(botStats.users || {})
+    .sort((a, b) => (b[1].actions || 0) - (a[1].actions || 0));
+  const totalPages = Math.max(1, Math.ceil(allEntries.length / PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const entries = allEntries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
   const lines = entries.map(([uid, u], i) => {
+    const num = safePage * PAGE_SIZE + i + 1;
     const uname = u.username ? ` (@${escapeHtml(u.username)})` : '';
     const banTag = blockedUsers.has(String(uid)) ? ' 🚫' : '';
-    return `${i + 1}. <b>${escapeHtml(u.name || 'User')}</b>${uname}${banTag} — <b>${u.actions || 0}</b> [<code>${uid}</code>]`;
+    const pref = userSchedulePrefs.get(String(uid));
+    const gRaw = pref && Number.isInteger(pref.groupIdx) ? GROUP_NAMES[pref.groupIdx] : null;
+    const gLabel = gRaw
+      ? `🎓 ${escapeHtml(formatGroupDisplayName(gRaw))}`
+      : (lang === 'ru' ? '<i>группа не выбрана</i>' : '<i>guruh tanlanmagan</i>');
+    return `${num}. <b>${escapeHtml(u.name || 'User')}</b>${uname}${banTag} — <b>${u.actions || 0}</b> [<code>${uid}</code>]\n    ${gLabel}`;
   }).join('\n');
-  const title = lang === 'ru' ? '👥 <b>Топ-12 активных пользователей:</b>' : '👥 <b>Eng faol 12 nafar foydalanuvchi:</b>';
+
+  const title = lang === 'ru'
+    ? `👥 <b>Все студенты (${allEntries.length})</b> — стр. ${safePage + 1}/${totalPages}:`
+    : `👥 <b>Barcha talabalar (${allEntries.length} ta)</b> — ${safePage + 1}/${totalPages}-sahifa:`;
   const empty = lang === 'ru' ? 'Пользователей пока нет.' : 'Foydalanuvchilar hali yo‘q.';
   const hint = lang === 'ru'
     ? '\n\n<i>Нажмите кнопку ниже, чтобы заблокировать/разблокировать, или используйте /ban ID:</i>'
     : '\n\n<i>Chiqarib yuborish uchun pastdagi tugmani bosing yoki /ban ID yozing:</i>';
 
   const rows = [];
+  if (totalPages > 1) {
+    const navRow = [];
+    if (safePage > 0) navRow.push({ text: '⬅️ Oldingi', callback_data: `stat:users:${safePage - 1}` });
+    navRow.push({ text: `${safePage + 1} / ${totalPages}`, callback_data: `stat:users:${safePage}` });
+    if (safePage < totalPages - 1) navRow.push({ text: 'Keyingi ➡️', callback_data: `stat:users:${safePage + 1}` });
+    rows.push(navRow);
+  }
   for (const [uid, u] of entries) {
     if (isAdmin(uid)) continue;
     const isBanned = blockedUsers.has(String(uid));
@@ -3797,8 +3823,9 @@ bot.on('callback_query', async (query) => {
     }
 
     if (action === 'users') {
+      const page = parseInt(parts[2] || '0', 10) || 0;
       await bot.answerCallbackQuery(query.id);
-      const view = formatTopUsersView(lang);
+      const view = formatTopUsersView(lang, page);
       return bot.editMessageText(view.text, {
         chat_id: chatId,
         message_id: query.message.message_id,
