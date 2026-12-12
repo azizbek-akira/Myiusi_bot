@@ -3372,7 +3372,17 @@ function formatGroupStatsText(lang = 'uz') {
 
 function formatTopUsersView(lang = 'uz', page = 0) {
   const PAGE_SIZE = 10;
-  const allEntries = Object.entries(botStats.users || {})
+  const mergedMap = new Map();
+  for (const [uid, u] of Object.entries(botStats.users || {})) {
+    mergedMap.set(String(uid), u);
+  }
+  for (const uid of userSchedulePrefs.keys()) {
+    const k = String(uid);
+    if (!mergedMap.has(k) && Number(k) > 0) {
+      mergedMap.set(k, { name: `Talaba ${k.slice(-4)}`, username: '', actions: 0 });
+    }
+  }
+  const allEntries = [...mergedMap.entries()]
     .sort((a, b) => (b[1].actions || 0) - (a[1].actions || 0));
   const totalPages = Math.max(1, Math.ceil(allEntries.length / PAGE_SIZE));
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
@@ -3798,7 +3808,8 @@ bot.on('callback_query', async (query) => {
         show_alert: true
       });
     }
-    const action = data.split(':')[1];
+    const parts = data.split(':');
+    const action = parts[1];
 
     if (action === 'refresh') {
       await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "🔄 Обновлено" : "🔄 Yangilandi" });
@@ -4263,7 +4274,8 @@ bot.on('callback_query', async (query) => {
 
   // 4. Fayl/Rasm ostidagi o'quv tezkor amallari (Konspekt / Flashcard / Test)
   if (data.startsWith('study:')) {
-    const action = data.split(':')[1];
+    const parts = data.split(':');
+    const action = parts[1];
     const sourceText = sentRawMessages.get(query.message.message_id) || query.message.text || '';
     const history = getHistory(chatId);
     const contextSnippet = sourceText.slice(0, 8000);
@@ -4325,7 +4337,8 @@ bot.on('callback_query', async (query) => {
 
   // 5. Javob ostidagi AI tezkor amallar (Qisqartir / Batafsil / Tarjima)
   if (data.startsWith('quick:')) {
-    const action = data.split(':')[1];
+    const parts = data.split(':');
+    const action = parts[1];
     const quickMap = QUICK_PROMPTS_BY_LANG[lang] || QUICK_PROMPTS_BY_LANG.uz;
     const promptText = quickMap[action];
     if (!promptText) return bot.answerCallbackQuery(query.id);
