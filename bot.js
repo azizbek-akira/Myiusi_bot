@@ -3424,8 +3424,7 @@ function buildStatsKeyboard(lang = 'uz') {
         { text: `${lang === 'ru' ? '🚫 Заблокированные' : '🚫 Bloklanganlar'} (${blockedUsers.size})`, callback_data: 'stat:banned' }
       ],
       [
-        { text: lang === 'ru' ? '📥 Экспорт CSV' : '📥 CSV yuklash', callback_data: 'stat:export' },
-        { text: lang === 'ru' ? '🧹 Сбросить счётчики' : '🧹 Statistikani tozalash', callback_data: 'stat:reset_ask' }
+        { text: lang === 'ru' ? '📥 Экспорт CSV' : '📥 CSV yuklash', callback_data: 'stat:export' }
       ],
       [
         { text: lang === 'ru' ? '📢 Напомнить без группы' : '📢 Guruh tanlamaganlarga eslatma', callback_data: 'stat:remind_nogroup' }
