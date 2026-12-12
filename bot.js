@@ -30,6 +30,7 @@ const USER_PROFILES_FILE = path.join(__dirname, 'user_profiles.json');
 const BOT_STATS_FILE = path.join(__dirname, 'bot_stats.json');
 const BLOCKED_USERS_FILE = path.join(__dirname, 'blocked_users.json');
 const BOT_STARTED_AT = Date.now();
+const IS_SESSION_MODE = String(process.env.SESSION_MODE || '').toLowerCase() === 'true';
 
 // ==================== SUPABASE BULUTLI BAZA (DOIMIY SAQLASH) ====================
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
@@ -1845,6 +1846,13 @@ function buildGroupsInCategoryKeyboard(catIdx, lang = 'uz', shift = 'day') {
 function handleScheduleCommand(msg, queryArg = '') {
   const chatId = msg.chat.id;
   const lang = getLang(chatId);
+
+  if (IS_SESSION_MODE) {
+    const sessMsg = lang === 'ru'
+      ? `📝 <b>Сейчас период итоговых экзаменов (сессия)</b>\n\nЗанятия завершены, поэтому расписание временно отключено.\n\n<i>Удачи на экзаменах! 💪🎓</i>`
+      : `📝 <b>Hozir yakuniy imtihonlar (sessiya) davri</b>\n\nDarslar yakunlangani sababli dars jadvali vaqtinchalik to‘xtatilgan.\n\n<i>Imtihonlarda omad! 💪🎓</i>`;
+    return bot.sendMessage(chatId, sessMsg, { parse_mode: 'HTML' });
+  }
   const search = (queryArg || '').trim().toLowerCase();
 
   if (search) {
@@ -1920,6 +1928,7 @@ function getMinus10Time(startTimeStr) {
 // Har kuni 07:30 da kunduzgi va 15:00 da kechki kunlik jadval + darsdan 10 daqiqa oldin eslatma (Toshkent vaqti)
 let lastMorningSentDate = '';
 let lastEveningSentDate = '';
+let lastSessionWishDate = '';
 let lastPreLessonDate = '';
 const sentPreLessonKeys = new Set();
 
@@ -1927,6 +1936,29 @@ setInterval(async () => {
   try {
     const { weekday, dateStr, hour, minute, hhmm } = getTashkentTimeInfo();
     if (!WEEKDAYS.includes(weekday)) return;
+
+    if (IS_SESSION_MODE) {
+      if (hour === '08' && minute === '00' && lastSessionWishDate !== dateStr) {
+        lastSessionWishDate = dateStr;
+        const recipientIds = new Set([...userSchedulePrefs.keys(), ...Object.keys(botStats.users || {})]);
+        console.log(`🎓 08:00 sessiya omad tilagi yuborilmoqda (${recipientIds.size} ta foydalanuvchi)...`);
+        for (const cid of recipientIds) {
+          if (Number(cid) < 0 || blockedUsers.has(String(cid))) continue;
+          const lang = getLang(cid);
+          const wishText = lang === 'ru'
+            ? `☀️ <b>Доброе утро!</b>\n\n` +
+              `📝 Желаем всем <b>удачи, сил и высоких баллов</b> в период итоговых экзаменов (сессии)!\n` +
+              `Не сдавайтесь в подготовке — каждое ваше усилие обязательно принесёт результат! 💪🎓\n\n` +
+              `<i>С уважением, <b>команда My IUSI</b> 🎓</i>`
+            : `☀️ <b>Xayrli tong!</b>\n\n` +
+              `📝 Yakuniy imtihonlar (sessiya) davrida barchangizga <b>omad, kuch-quvvat va yuqori ballar</b> tilaymiz!\n` +
+              `Tayyorgarlikda charchamang — har bir harakatingiz albatta o‘z samarasini beradi! 💪🎓\n\n` +
+              `<i>Hurmat bilan, <b>My IUSI jamoasi</b> 🎓</i>`;
+          await bot.sendMessage(cid, wishText, { parse_mode: 'HTML' }).catch(() => {});
+        }
+      }
+      return;
+    }
 
     if (lastPreLessonDate !== dateStr) {
       lastPreLessonDate = dateStr;
@@ -4341,6 +4373,9 @@ bot.on('message', async (msg) => {
       pendingProfileEdit.delete(chatId);
       if (!checkAuthOrReject(msg)) return;
       trackStat(msg, '/hozir');
+      if (IS_SESSION_MODE) {
+        return handleScheduleCommand(msg, '');
+      }
       const pref = userSchedulePrefs.get(String(chatId));
       const groupName = pref && pref.groupIdx !== undefined ? GROUP_NAMES[pref.groupIdx] : null;
       const lang = getLang(chatId);
