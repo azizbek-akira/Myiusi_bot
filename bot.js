@@ -3424,7 +3424,7 @@ function buildStatsKeyboard(lang = 'uz') {
         { text: `${lang === 'ru' ? '🚫 Заблокированные' : '🚫 Bloklanganlar'} (${blockedUsers.size})`, callback_data: 'stat:banned' }
       ],
       [
-        { text: lang === 'ru' ? '📥 Экспорт CSV' : '📥 CSV yuklash', callback_data: 'stat:export' }
+        { text: lang === 'ru' ? '📥 Экспорт Excel' : '📥 Excel yuklash', callback_data: 'stat:export' }
       ],
       [
         { text: lang === 'ru' ? '📢 Напомнить без группы' : '📢 Guruh tanlamaganlarga eslatma', callback_data: 'stat:remind_nogroup' }
@@ -3538,15 +3538,39 @@ function formatBannedUsersView(lang = 'uz') {
 }
 
 function buildStatsCsvBuffer() {
-  const lines = ['user_id,name,username,first_seen,last_seen,actions,group,lang'];
-  for (const [uid, u] of Object.entries(botStats.users || {})) {
-    const pref = userSchedulePrefs.get(String(uid));
-    const gName = (pref && Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]) ? GROUP_NAMES[pref.groupIdx] : '';
-    const uLang = getLang(uid);
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    lines.push([uid, u.name || '', u.username || '', u.firstSeen || '', u.lastSeen || '', u.actions || 0, gName, uLang].map(esc).join(','));
+  const rows = [['№', 'Telegram ID', 'Ism', 'Username', 'Guruh', 'Til', 'Birinchi kirish', 'Oxirgi faollik', 'Amallar soni']];
+  const merged = new Map();
+  for (const [uid, u] of Object.entries(botStats.users || {})) merged.set(String(uid), u);
+  for (const uid of userSchedulePrefs.keys()) {
+    const k = String(uid);
+    if (!merged.has(k) && Number(k) > 0) merged.set(k, { name: `Talaba ${k.slice(-4)}`, username: '', actions: 0 });
   }
-  return Buffer.from('\uFEFF' + lines.join('\n'), 'utf8');
+  const sorted = [...merged.entries()].sort((a, b) => (b[1].actions || 0) - (a[1].actions || 0));
+  sorted.forEach(([uid, u], idx) => {
+    const pref = userSchedulePrefs.get(String(uid));
+    const gRaw = (pref && Number.isInteger(pref.groupIdx) && GROUP_NAMES[pref.groupIdx]) ? GROUP_NAMES[pref.groupIdx] : '';
+    const gName = gRaw ? formatGroupDisplayName(gRaw) : 'Tanlanmagan';
+    const uLang = getLang(uid);
+    rows.push([
+      idx + 1,
+      uid,
+      u.name || '',
+      u.username ? `@${u.username}` : '',
+      gName,
+      uLang,
+      u.firstSeen || '',
+      u.lastSeen || '',
+      u.actions || 0
+    ]);
+  });
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 5 }, { wch: 14 }, { wch: 24 }, { wch: 18 },
+    { wch: 28 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 13 }
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Talabalar');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
 function handleStatCommand(msg) {
@@ -4024,13 +4048,13 @@ bot.on('callback_query', async (query) => {
     }
 
     if (action === 'export') {
-      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "📥 Готовлю CSV..." : "📥 CSV tayyorlanmoqda..." });
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? "📥 Готовлю Excel..." : "📥 Excel tayyorlanmoqda..." });
       const buf = buildStatsCsvBuffer();
       return bot.sendDocument(
         chatId,
         buf,
-        { caption: lang === 'ru' ? "📊 Статистика пользователей (CSV)" : "📊 Foydalanuvchilar statistikasi (CSV)" },
-        { filename: `bot-stat-${getTashkentTimeInfo().dateStr}.csv`, contentType: 'text/csv' }
+        { caption: lang === 'ru' ? "📊 Статистика пользователей (Excel)" : "📊 Foydalanuvchilar statistikasi (Excel)" },
+        { filename: `bot-stat-${getTashkentTimeInfo().dateStr}.xlsx`, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
       ).catch(() => {});
     }
 
