@@ -337,6 +337,7 @@ const chatModes = new Map();
 const sentRawMessages = new Map();
 const activeReminders = new Map();
 const pendingProfileEdit = new Map();
+const pendingGroupType = new Set();
 const pendingScheduleUpload = new Map();
 const pendingParsedSchedules = new Map();
 
@@ -1596,6 +1597,79 @@ function isEveningGroup(groupName) {
     }
   }
   return false;
+}
+
+function normGroupText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/['‘ʻʼ’`]/g, '')
+    .replace(/(\d{2})[-\s]?0?(\d{1,2})\b/g, '$1-$2')
+    .replace(/[xh]/g, 'x')
+    .replace(/f/g, 'p')
+    .replace(/[^a-zа-яёўқғҳ0-9\s-]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levenshteinDist(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[n];
+}
+
+function findClosestGroups(query, limit = 5) {
+  const qNorm = normGroupText(query);
+  if (!qNorm) return [];
+  const qNumMatch = qNorm.match(/\b\d{2}-\d{1,2}\b/);
+  const qNum = qNumMatch ? qNumMatch[0] : '';
+  const qWords = qNorm.replace(/\b\d{2}-\d{1,2}\b/, '').trim().split(/\s+/).filter(Boolean);
+
+  const scored = [];
+  GROUP_NAMES.forEach((name, idx) => {
+    const disp = formatGroupDisplayName(name);
+    const dNorm = normGroupText(disp);
+    let score = 0;
+
+    if (dNorm === qNorm) score += 200;
+    else if (dNorm.includes(qNorm)) score += 120;
+
+    if (qNum && dNorm.includes(qNum)) score += 80;
+
+    const dWords = dNorm.replace(/\b\d{2}-\d{1,2}\b/, '').trim().split(/\s+/).filter(Boolean);
+    for (const qw of qWords) {
+      let bestWordScore = 0;
+      for (const dw of dWords) {
+        if (dw === qw) bestWordScore = Math.max(bestWordScore, 40);
+        else if (dw.startsWith(qw) || dw.includes(qw)) bestWordScore = Math.max(bestWordScore, 28);
+        else {
+          const dist = levenshteinDist(qw, dw);
+          const maxLen = Math.max(qw.length, dw.length);
+          if (maxLen >= 4 && dist <= Math.ceil(maxLen * 0.4)) {
+            bestWordScore = Math.max(bestWordScore, 30 - dist * 5);
+          }
+        }
+      }
+      score += bestWordScore;
+    }
+
+    if (score >= 25) {
+      scored.push({ idx, disp, isEve: isEveningGroup(name), score });
+    }
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit);
 }
 
 function formatGroupDisplayName(groupName) {
@@ -3352,6 +3426,9 @@ function buildStatsKeyboard(lang = 'uz') {
       [
         { text: lang === 'ru' ? '📥 Экспорт CSV' : '📥 CSV yuklash', callback_data: 'stat:export' },
         { text: lang === 'ru' ? '🧹 Сбросить счётчики' : '🧹 Statistikani tozalash', callback_data: 'stat:reset_ask' }
+      ],
+      [
+        { text: lang === 'ru' ? '📢 Напомнить без группы' : '📢 Guruh tanlamaganlarga eslatma', callback_data: 'stat:remind_nogroup' }
       ]
     ]
   };
@@ -3733,6 +3810,28 @@ bot.on('callback_query', async (query) => {
       return sendLanguagePicker(chatId, false, query.message.message_id);
     }
 
+    if (action === 'type_group') {
+      pendingGroupType.add(String(chatId));
+      await bot.answerCallbackQuery(query.id);
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? `✍️ <b>Напишите название вашей группы:</b>\n\n` +
+            `📌 <b>Примеры:</b>\n` +
+            `• <code>26-04 Axborot xavfsizligi</code>\n` +
+            `• <code>26-01 YURISPRUDENSIYA</code>\n` +
+            `• <code>26-05 КИБЕРБЕЗОПАСНОСТЬ</code>\n` +
+            `• <code>26-03 Suniy intellekt</code>`
+          : `✍️ <b>Guruhingiz nomini yozing:</b>\n\n` +
+            `📌 <b>Namunalar:</b>\n` +
+            `• <code>26-04 Axborot xavfsizligi</code>\n` +
+            `• <code>26-01 YURISPRUDENSIYA</code>\n` +
+            `• <code>26-03 Sun'iy intellekt</code>\n` +
+            `• <code>26-08 TURIZM</code>`,
+        { parse_mode: 'HTML' }
+      );
+    }
+
     if (action === 'notif') {
       const target = parts[2];
       const existing = userSchedulePrefs.get(String(chatId)) || { notify: true, beforeLesson: false, focusNotify: true };
@@ -3893,6 +3992,36 @@ bot.on('callback_query', async (query) => {
         parse_mode: 'HTML',
         reply_markup: view.replyMarkup
       }).catch(() => {});
+    }
+
+    if (action === 'remind_nogroup') {
+      await bot.answerCallbackQuery(query.id, { text: lang === 'ru' ? '📢 Отправка...' : '📢 Yuborilmoqda...' });
+      let sentCount = 0;
+      for (const uid of Object.keys(botStats.users || {})) {
+        if (Number(uid) < 0 || blockedUsers.has(String(uid))) continue;
+        const pref = userSchedulePrefs.get(String(uid));
+        if (pref && Number.isInteger(pref.groupIdx)) continue;
+        const uLang = getLang(uid);
+        const msgTxt = uLang === 'ru'
+          ? `🎓 <b>Вы ещё не указали свою учебную группу!</b>\n\nНажмите кнопку ниже, чтобы написать полное название группы (например: <code>26-04 Axborot xavfsizligi</code>) или выбрать её из списка — тогда бот сохранит её как вашу основную.`
+          : `🎓 <b>Siz hali o‘qiydigan guruhingizni saqlamagansiz!</b>\n\nQuyidagi tugmani bosib guruhingiz nomini to‘liq yozing (masalan: <code>26-04 Axborot xavfsizligi</code>) yoki ro‘yxatdan tanlang — shunda bot uni sizning asosiy guruhingiz sifatida saqlab qoladi.`;
+        const markup = {
+          inline_keyboard: [
+            [{ text: uLang === 'ru' ? '✍️ Написать свою группу' : '✍️ Guruhimni yozish', callback_data: 'cfg:type_group' }],
+            [{ text: uLang === 'ru' ? '📋 Выбрать из списка' : '📋 Ro‘yxatdan tanlash', callback_data: 'sch:shifts' }]
+          ]
+        };
+        await bot.sendMessage(uid, msgTxt, { parse_mode: 'HTML', reply_markup: markup })
+          .then(() => { sentCount += 1; })
+          .catch(() => {});
+      }
+      return bot.sendMessage(
+        chatId,
+        lang === 'ru'
+          ? `✅ Напоминание отправлено <b>${sentCount}</b> студентам без группы.`
+          : `✅ Guruh tanlamagan <b>${sentCount} nafar</b> talabaga eslatma yuborildi.`,
+        { parse_mode: 'HTML' }
+      );
     }
 
     if (action === 'export') {
@@ -4522,6 +4651,35 @@ bot.on('message', async (msg) => {
       if (!checkAuthOrReject(msg)) return;
       trackStat(msg, '/help');
       return sendWelcome(msg);
+    }
+
+    // Guruh raqamini qo'lda yozish orqali saqlash (kichik xatolarni ham tushunadi)
+    if (pendingGroupType.has(String(chatId))) {
+      pendingGroupType.delete(String(chatId));
+      if (!checkAuthOrReject(msg)) return;
+      const curLang = getLang(chatId);
+      const matches = findClosestGroups(msg.text, 6);
+      if (matches.length === 0) {
+        pendingGroupType.add(String(chatId));
+        return bot.sendMessage(
+          chatId,
+          curLang === 'ru'
+            ? `⚠️ Группа «${escapeHtml(msg.text.trim())}» не найдена. Попробуйте ещё раз (напр.: <code>26-04 Axborot xavfsizligi</code>):`
+            : `⚠️ «${escapeHtml(msg.text.trim())}» bo‘yicha guruh topilmadi. Qayta urinib ko‘ring (masalan: <code>26-04 Axborot xavfsizligi</code>):`,
+          { parse_mode: 'HTML' }
+        );
+      }
+      const rows = matches.map((m) => ([{
+        text: `📌 ${m.isEve ? '🌙' : '☀️'} ${m.disp}`,
+        callback_data: `sch:setmy:${m.idx}`
+      }]));
+      return bot.sendMessage(
+        chatId,
+        curLang === 'ru'
+          ? '👇 Нажмите на вашу группу, чтобы сохранить её как основную:'
+          : '👇 Asosiy guruh sifatida saqlash uchun o‘z guruhingizni bosing:',
+        { reply_markup: { inline_keyboard: rows } }
+      );
     }
 
     // Sozlamalar orqali profilni interaktiv tahrirlash
